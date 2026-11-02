@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
-import { heatRows, snapshotHeat } from "@aihot/backend/events/hot";
+import { heatRows, routineFlowStoryIds, snapshotHeat } from "@aihot/backend/events/hot";
 
 const T = `hot-${tag()}`;
 const AT = new Date("2099-03-01T12:00:00Z");
@@ -155,4 +155,22 @@ test("an hour taken again updates the cohort after a source changes role", async
   const rows = await sql`SELECT participants, cohort FROM story_heat_hourly WHERE story_id = ${s}`;
   assert.ok(rows.length > 0);
   assert.ok(rows.every(r => r.participants === 1 && r.cohort === 0));
+});
+
+test("routine daily ridership bulletins stay out of the hot ranking", async () => {
+  const withFact = async (object: string | null, action: string | null) => {
+    const id = await story();
+    await sql`INSERT INTO facts (public_id, story_id, title, object, action)
+      VALUES (${randomUUID()}, ${id}, ${`${T}-b`}, ${object}, ${action})`;
+    return id;
+  };
+  const routine = await withFact("11月1日线网客流391.3万人次及各线路客流数据", "公布");
+  const peak = await withFact("11月1日线网客运量突破500万人次", "公布");
+  const event = await withFact("某线路全线贯通运营", "全线贯通运营");
+  const unknown = await withFact(null, null);
+  const excluded = await routineFlowStoryIds([routine, peak, event, unknown]);
+  assert.ok(excluded.has(routine), "a dated passenger-volume bulletin is routine");
+  assert.ok(!excluded.has(peak), "a new high is a change, not a bulletin");
+  assert.ok(!excluded.has(event), "an operating event is not a bulletin");
+  assert.ok(!excluded.has(unknown), "a fact without a frame is not judged");
 });

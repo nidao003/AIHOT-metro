@@ -59,6 +59,30 @@ const WINDOW_HOURS = 48;
 const HALF_LIFE_HOURS = 24;
 const MIN_PARTICIPANTS = 2;
 
+/**
+ * Every fact of a story is a routine daily ridership bulletin — a dated passenger-volume number with
+ * no change in it. These are published city by city every day, so several outlets repeating the same
+ * figures make them look like attention; the selection rule keeps only changes, and the hot board
+ * follows the same judgement. A new high, a record, an anomaly or an operating response keeps the story.
+ */
+const ROUTINE_FLOW_FACT = sql`(
+  coalesce(f.object, '') ~ '(^|[^0-9])((19|20)[0-9]{2}年)?[0-9]{1,2}月[0-9]{1,2}日'
+  AND coalesce(f.object, '') ~ '客运量|客流|乘次'
+  AND NOT (coalesce(f.object, '') || coalesce(f.action, '') || coalesce(f.title, ''))
+    ~ '新高|纪录|突破|首破|异常|骤降|下降|增长|同比|环比|限流|延误|故障|停运|恢复|调整'
+)`;
+
+/** Stories whose every fact is such a bulletin; they stay out of the hot ranking. */
+export async function routineFlowStoryIds(storyIds: number[]): Promise<Set<number>> {
+  if (!storyIds.length) return new Set();
+  const rows = await sql<{ story_id: number }[]>`
+    SELECT f.story_id FROM facts f
+    WHERE f.story_id = ANY(${storyIds}::bigint[])
+    GROUP BY f.story_id
+    HAVING bool_and(${ROUTINE_FLOW_FACT})`;
+  return new Set(rows.map((r) => Number(r.story_id)));
+}
+
 interface HeatRow {
   story_id: number;
   public_id: string;
@@ -182,7 +206,9 @@ export function heatIndex(heat: number): number {
 
 export async function computeHotRanking(at = new Date()): Promise<{ id: number; entries: number }> {
   const behind = behindSources(await sourceClocks(), at.getTime(), true);
-  const rows = (await heatRows(at, behind)).filter((r) => Number(r.participants) >= MIN_PARTICIPANTS && Number(r.editorial_participants) >= 1);
+  const candidates = (await heatRows(at, behind)).filter((r) => Number(r.participants) >= MIN_PARTICIPANTS && Number(r.editorial_participants) >= 1);
+  const routine = await routineFlowStoryIds(candidates.map((r) => Number(r.story_id)));
+  const rows = candidates.filter((r) => !routine.has(Number(r.story_id)));
   rows.sort((a, b) => Number(b.heat) - Number(a.heat) || (b.latest_at?.getTime() ?? 0) - (a.latest_at?.getTime() ?? 0));
 
   const entries: HotEntry[] = [];
