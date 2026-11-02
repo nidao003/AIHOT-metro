@@ -31,7 +31,7 @@ async function refreshXAvatars(): Promise<number> {
 /** A page's HTML; 公众号 article pages run to several megabytes, home pages rarely past four. */
 async function page(url: string, maxBytes = 4_000_000): Promise<{ html: string; url: string } | null> {
   try {
-    const res = await guardedFetch(url, { timeoutMs: 15_000, maxBytes, headers: { "user-agent": DEFAULT_UA, accept: "text/html,*/*;q=0.8" } });
+    const res = await guardedFetch(url, { timeoutMs: 15_000, maxBytes, proxyAllHosts: true, headers: { "user-agent": DEFAULT_UA, accept: "text/html,*/*;q=0.8" } });
     return res.status === 200 ? { html: res.text(), url: res.url } : null;
   } catch {
     return null;

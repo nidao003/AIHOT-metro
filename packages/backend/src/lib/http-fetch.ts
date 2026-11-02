@@ -33,10 +33,15 @@ function hostOf(url: URL): string {
   return url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 }
 
-function proxied(url: URL, route: EgressRoute, privateHosts: readonly string[]): boolean {
+function proxied(url: URL, route: EgressRoute, privateHosts: readonly string[], allHosts = false): boolean {
   if (route !== "egress" || !config.egressProxyUrl) return false;
   const host = hostOf(url);
-  return net.isIP(host) === 0 && !privateHosts.includes(host) && !host.endsWith(".cn") && !host.endsWith(".local") && !DEPLOYMENT.directFetchHosts.includes(host);
+  if (net.isIP(host) !== 0 || privateHosts.includes(host) || DEPLOYMENT.directFetchHosts.includes(host)) return false;
+  // mDNS names only resolve on the local network, so they never leave through a proxy.
+  if (host.endsWith(".local")) return false;
+  // A rule-based proxy can connect Chinese names itself; a plain residential tunnel cannot, so a
+  // caller that must not appear to come from the machine room asks for every name to be sent over.
+  return allHosts || !host.endsWith(".cn");
 }
 
 // Per-edition limits are optional; missing hosts keep the runtime default (normally 16 KiB).
@@ -78,6 +83,8 @@ export interface GuardedFetchOptions {
   redirectPolicy?: "same-origin";
   /** "egress" by default; see EgressRoute. */
   route?: EgressRoute;
+  /** Send every host through the egress proxy, including Chinese names that would otherwise go direct. */
+  proxyAllHosts?: boolean;
   /**
    * The URL is an address the administrator configured (listing-fetch.ts): when its host is listed in
    * PRIVATE_FEED_HOSTS it may be a private service. Redirects to any other host keep the normal rules.
@@ -124,7 +131,7 @@ export async function guardedFetch(input: string, opts: GuardedFetchOptions = {}
   const configuredHost = hostOf(new URL(input));
   const privateHosts = opts.privateFeedHost && config.privateFeedHosts.includes(configuredHost) ? [configuredHost] : [];
   const check = (target: string) => withinDeadline(assertPublicUrl(target, config.allowPrivateNetworkFetch,
-    proxied(new URL(target), route, privateHosts) ? egressResolver() : undefined, privateHosts), signal);
+    proxied(new URL(target), route, privateHosts, opts.proxyAllHosts) ? egressResolver() : undefined, privateHosts), signal);
   let url = await check(input);
   const maxRedirects = opts.maxRedirects ?? 5;
   const maxBytes = opts.maxBytes ?? 8 * 1024 * 1024;
@@ -143,7 +150,7 @@ export async function guardedFetch(input: string, opts: GuardedFetchOptions = {}
       headers: Object.fromEntries(headers),
       body: requestBody,
       redirect: "manual",
-      dispatcher: dispatcherFor(proxied(url, route, privateHosts), privateHosts.includes(hostOf(url))),
+      dispatcher: dispatcherFor(proxied(url, route, privateHosts, opts.proxyAllHosts), privateHosts.includes(hostOf(url))),
       signal,
     });
     if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get("location")) {

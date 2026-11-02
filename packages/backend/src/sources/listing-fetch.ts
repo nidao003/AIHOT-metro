@@ -30,7 +30,7 @@ export async function fetchListing(input: string, opts: GuardedFetchOptions = {}
     const canRetry = () => repeatable && attempt === 0 && deadline - Date.now() > RETRY_DELAY_MS;
     try {
       // Listing addresses come from the source configuration, so a listed private feed host may serve them.
-      const res = await guardedFetch(input, { ...opts, privateFeedHost: true, timeoutMs: Math.max(1, deadline - Date.now()) });
+      const res = await guardedFetch(input, { ...opts, privateFeedHost: true, proxyAllHosts: true, timeoutMs: Math.max(1, deadline - Date.now()) });
       if (!canRetry() || !transientResponse(input, res)) return res;
     } catch (error) {
       if (!canRetry() || !transientTransport(error)) throw error;

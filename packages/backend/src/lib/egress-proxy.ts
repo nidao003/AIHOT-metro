@@ -4,6 +4,7 @@
 import net from "node:net";
 import { Client, ProxyAgent, request, type Agent, type Dispatcher } from "undici";
 import { isBlockedAddress } from "./url.ts";
+import { config } from "../config.ts";
 
 // HTTP/2 idle-socket cleanup can emit an unhandled stream error after a request has finished.
 // Apply the same protocol restriction to destinations, DNS-over-HTTPS and TLS proxy connections.
@@ -67,7 +68,7 @@ export function createEgressResolver(proxyUrl: string): Resolve {
       work = (async () => {
         const signal = AbortSignal.timeout(5_000);
         const records = (await Promise.all(["A", "AAAA"].map(async (type) => {
-          const url = new URL("https://cloudflare-dns.com/dns-query");
+          const url = new URL(config.egressProxyDohUrl);
           url.search = new URLSearchParams({ name: host, type }).toString();
           const res = await request(url, { dispatcher: dns, signal, headers: { accept: "application/dns-json" } });
           if (res.statusCode !== 200) { await res.body.dump(); throw new Error(`DNS upstream ${res.statusCode}`); }

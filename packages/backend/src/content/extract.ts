@@ -445,7 +445,7 @@ export async function extractFromUrl(url: string, subject: string, rules: PageRu
       ...languageHeaders(rules.acceptLanguage),
       ...(isWechat ? { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" } : {}),
     };
-    const res = await guardedFetch(fetchUrl, { headers, timeoutMs: 20_000, maxBytes: 6 * 1024 * 1024 });
+    const res = await guardedFetch(fetchUrl, { headers, timeoutMs: 20_000, maxBytes: 6 * 1024 * 1024, proxyAllHosts: true });
     if (isVideoPageUrl(res.url)) return null;
     if (isSignInRedirect(url, res.url)) return null;
     const type = res.headers.get("content-type") ?? "";

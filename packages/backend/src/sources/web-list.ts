@@ -279,7 +279,7 @@ function fromDocusaurusChangelog(html: string, base: string, source: SourceRow):
 }
 
 async function fetchScript(url: string): Promise<string> {
-  return requireOk(await guardedFetch(url, { timeoutMs: 25_000 }), url).text();
+  return requireOk(await guardedFetch(url, { timeoutMs: 25_000, proxyAllHosts: true }), url).text();
 }
 
 /** A double-quoted string literal in minified script. */
@@ -388,7 +388,7 @@ export async function fetchDetail(url: string, source: SourceRow, need: DetailNe
   if ((need.date && !dateInJina) || (need.title && !titleInJina) || need.summary) {
     // The rules read a page's head and byline. A page past the size limit (a long paper with inline
     // figures) is read up to it rather than failing on every run; a body cut there is not kept.
-    const res = requireOk(await guardedFetch(url, { headers: languageHeaders(source.config.acceptLanguage), timeoutMs: 20_000, truncate: true }), "detail");
+    const res = requireOk(await guardedFetch(url, { headers: languageHeaders(source.config.acceptLanguage), timeoutMs: 20_000, truncate: true, proxyAllHosts: true }), "detail");
     html = res.text();
     page = { document: contentDocument(html), url: res.url, whole: !res.truncated && /html/.test(res.headers.get("content-type") ?? "") };
   }
