@@ -99,8 +99,7 @@ const PATHS: ReadonlyArray<readonly [RegExp, string]> = [
 
 const CATEGORY_LABEL = new Map<string, string>(CATEGORIES.map((c) => [c.key, c.label]));
 
-export function pathName(path: string): string {
-  const [base, search] = path.split("?");
+export function pathName(path: string): string {  const [base, search] = path.split("?");
   const label = PATHS.find(([re]) => re.test(base ?? ""))?.[1] ?? (base || "/");
   const params = new URLSearchParams(search ?? "");
   const category = params.get("category");
@@ -108,4 +107,39 @@ export function pathName(path: string): string {
   const kind = params.get("kind");
   if (kind) return `${label} · ${kind}`;
   return label;
+}
+
+// API routes as the admin reads them. Longest paths first so :param templates match before their
+// prefixes; an unmapped route shows its raw template alone rather than a guessed name.
+const API_ROUTES: [RegExp, string][] = [
+  [/^\/api\/v1\/agent\/daily\/:date$/, "Agent 日报（按日期）"],
+  [/^\/api\/v1\/agent\/stories\/:publicId$/, "Agent 事件详情"],
+  [/^\/api\/v1\/agent\/latest$/, "Agent 最新动态"],
+  [/^\/api\/v1\/agent\/daily$/, "Agent 日报"],
+  [/^\/api\/v1\/agent\/hot$/, "Agent 热点话题"],
+  [/^\/api\/v1\/agent\/search$/, "Agent 搜索"],
+  [/^\/api\/v1\/agent$/, "Agent 使用说明"],
+  [/^\/api\/v1\/selected\/snapshot$/, "精选快照"],
+  [/^\/api\/v1\/selected\/changes$/, "精选变更"],
+  [/^\/api\/v1\/dailies\/:date$/, "日报（按日期）"],
+  [/^\/api\/v1\/dailies\/latest$/, "最新日报"],
+  [/^\/api\/v1\/dailies$/, "日报列表"],
+  [/^\/api\/v1\/hot-topics$/, "热点话题"],
+  [/^\/api\/v1\/stories\/:publicId$/, "事件详情"],
+  [/^\/api\/v1\/items$/, "条目列表"],
+  [/^\/api\/site\/meta$/, "站点信息"],
+  [/^\/api\/mcp$/, "MCP 服务"],
+  [/^\/feed(\.xml)?$/, "RSS 全量"],
+  [/^\/feed\/full\.xml$/, "RSS 全文"],
+  [/^\/feed\/all\.xml$/, "RSS 全部"],
+  [/^\/feed\/daily\.xml$/, "RSS 日报"],
+  [/^\/feed\/weekly\.xml$/, "RSS 周报"],
+  [/^\/feed\/monthly\.xml$/, "RSS 月报"],
+  [/^\/feed\/category\/:file$/, "RSS 分类"],
+];
+
+/** `路由(中文名)`, or just the route when the path has no display name. */
+export function routeName(route: string): string {
+  const label = API_ROUTES.find(([re]) => re.test(route))?.[1];
+  return label ? `${route}(${label})` : route;
 }

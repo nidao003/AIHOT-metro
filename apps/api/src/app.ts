@@ -18,6 +18,48 @@ import { registerFeeds } from "./routes/feeds.ts";
 import { registerStatic } from "./routes/static.ts";
 import { registerMcp } from "./routes/mcp.ts";
 import { sendProblem } from "./http/respond.ts";
+import { recordApiHit } from "@aihot/backend/analytics/api";
+import { clientName, parseClient } from "@aihot/backend/analytics/client";
+
+// The machine surfaces we report on: the public API, the agent endpoints, MCP and RSS. The site's own
+// render calls (/api/site) and the signed media proxies are excluded — they fire several times per
+// page view and would drown the external usage the admin is actually reading.
+const ACCESS_PATHS = /^\/(api\/(v1|mcp)|feed)/;
+const ACCESS_SKIP = /^\/(api\/admin\/|api\/track$|api\/health$|api\/(img|video)-proxy|api\/auth\/|api\/media\/)/;
+
+function surfaceOf(route: string): string {
+  if (route.startsWith("/api/mcp")) return "mcp";
+  if (route.startsWith("/api/v1/agent")) return "agent";
+  if (route.startsWith("/api/v1")) return "v1";
+  if (route.startsWith("/api/site")) return "site";
+  if (route.startsWith("/feed")) return "feed";
+  return "other";
+}
+
+/** API/RSS access rows, including the MCP transport (tool-level rows come from the tool wrapper). */
+function recordAccess(req: FastifyRequest, reply: FastifyReply, path: string, ms: number): void {
+  if (!ACCESS_PATHS.test(path) || ACCESS_SKIP.test(path)) return;
+  const ua = req.headers["user-agent"] ?? null;
+  // The registered route template keeps the ranking stable; a request that matched nothing is its
+  // own bucket so a scanner cannot invent a thousand "routes".
+  const route = req.routeOptions?.url ?? "(未匹配)";
+  try {
+    recordApiHit({
+      kind: "api",
+      surface: surfaceOf(route),
+      route,
+      method: req.method,
+      status: reply.statusCode,
+      durationMs: ms,
+      client: clientName(ua),
+      userAgent: ua ?? null,
+      isBot: parseClient(ua).isBot,
+      ip: req.ip,
+    });
+  } catch {
+    // Counting must never be the reason a request fails.
+  }
+}
 
 /** Quiet ordinary access logs, while keeping errors that happen after the route has returned. */
 class RequestLogs extends LogController {
@@ -64,6 +106,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (!logs.failures.has(req.raw) && (reply.statusCode >= 500 || (ms >= 1000 && path !== "/api/mcp" && !path.startsWith("/api/img-proxy")))) {
       req.log.warn({ method: req.method, path, status: reply.statusCode, ms }, "request");
     }
+    recordAccess(req, reply, path, ms);
     for (const m of serverModules()) m.on?.requestAnswered?.(req, reply, path);
   });
 

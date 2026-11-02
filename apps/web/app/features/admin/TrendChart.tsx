@@ -2,7 +2,9 @@
  *  in both themes. Points carry a native <title> so hovering explains the day without extra state. */
 export interface TrendPoint { day: string; pv: number; uv: number }
 
-export function TrendChart({ rows, height = 200 }: { rows: TrendPoint[]; height?: number }) {
+export function TrendChart({ rows, height = 200, pvLabel = "PV 浏览量", uvLabel = "UV 访客数", ariaLabel = "PV 与 UV 趋势" }: {
+  rows: TrendPoint[]; height?: number; pvLabel?: string; uvLabel?: string; ariaLabel?: string;
+}) {
   if (rows.length === 0) return <div className="px-4 py-10 text-center text-[13px] text-ink-4">暂无数据</div>;
 
   const width = 900;
@@ -26,10 +28,10 @@ export function TrendChart({ rows, height = 200 }: { rows: TrendPoint[]; height?
   return (
     <div className="px-4 pb-3 pt-2">
       <div className="mb-2 flex items-center gap-4 text-[12px] text-ink-3">
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-[2px] w-4 rounded bg-accent" />PV 浏览量</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-[2px] w-4 rounded bg-ink-3" />UV 访客数</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-[2px] w-4 rounded bg-accent" />{pvLabel}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-[2px] w-4 rounded bg-ink-3" />{uvLabel}</span>
       </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="block w-full" role="img" aria-label="PV 与 UV 趋势">
+      <svg viewBox={`0 0 ${width} ${height}`} className="block w-full" role="img" aria-label={ariaLabel}>
         {gridLines.map((g) => {
           const value = Math.round(top * (1 - g));
           return (

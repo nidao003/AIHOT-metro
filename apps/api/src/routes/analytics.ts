@@ -4,9 +4,10 @@
 import type { FastifyInstance } from "fastify";
 import { articleTitles, deepLanding, dimension, realtime, resolveRange, timeline } from "@aihot/backend/analytics/query";
 import { channelName } from "@aihot/backend/analytics/channel";
-import { cityName, countryName, deviceName, pathName, referrerName } from "@aihot/backend/analytics/locale";
+import { cityName, countryName, deviceName, pathName, referrerName, routeName } from "@aihot/backend/analytics/locale";
 import { config } from "@aihot/backend/config";
 import { recordEvent, type EventType } from "@aihot/backend/analytics/track";
+import { apiDimension, apiOverview, apiTimeline, type ApiDimensionName } from "@aihot/backend/analytics/api";
 import { adminHandler } from "./admin-auth.ts";
 import { q } from "./admin.ts";
 
@@ -80,8 +81,7 @@ export function registerAnalytics(app: FastifyInstance) {
     };
   }));
 
-  app.get("/api/admin/analytics/dimension", adminHandler(async (req) => {
-    const f = q(req);
+  app.get("/api/admin/analytics/dimension", adminHandler(async (req) => {    const f = q(req);
     const name = (f.name ?? "referrer") as "referrer" | "channel" | "device" | "browser" | "country" | "city" | "path" | "article";
     const rows = await dimension(name, resolveRange(f), 30);
     const siteHost = new URL(config.siteUrl).hostname;
@@ -98,4 +98,39 @@ export function registerAnalytics(app: FastifyInstance) {
     }
     return rows.map((r) => ({ ...r, label: localize(r.value) }));
   }));
+
+  // API / MCP: the machine surfaces, counted by the API process itself (see analytics/api).
+  app.get("/api/admin/analytics/api/overview", adminHandler(async (req) => {
+    const range = resolveRange(q(req));
+    return apiOverview(range);
+  }));
+
+  app.get("/api/admin/analytics/api/timeline", adminHandler(async (req) => {
+    const f = q(req);
+    const kind = f.kind === "mcp" ? "mcp" : "api";
+    return { range: resolveRange(f), kind, rows: await apiTimeline(resolveRange(f), kind) };
+  }));
+
+  app.get("/api/admin/analytics/api/dimension", adminHandler(async (req) => {
+    const f = q(req);
+    const name = (f.name ?? "route") as ApiDimensionName;
+    const kind = f.kind === "mcp" ? "mcp" : "api";
+    const rows = await apiDimension(name, resolveRange(f), kind, 30);
+    const localize = (value: string): string => name === "city" ? cityName(value)
+      : name === "country" ? countryName(value)
+      : name === "surface" ? SURFACE_LABEL[value] ?? value
+      : name === "route" ? routeName(value)
+      : value;
+    return rows.map((r) => ({ ...r, label: localize(r.value) }));
+  }));
 }
+
+/** Surface values as the admin reads them. */
+const SURFACE_LABEL: Record<string, string> = {
+  site: "站内渲染",
+  v1: "公开 API v1",
+  agent: "Agent 接口",
+  mcp: "MCP",
+  feed: "RSS 订阅",
+  other: "其他",
+};

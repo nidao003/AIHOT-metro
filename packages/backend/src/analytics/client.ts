@@ -10,9 +10,7 @@ export interface ClientInfo {
   browser: string;
   os: string;
   isBot: boolean;
-}
-
-export function parseClient(ua: string | null | undefined): ClientInfo {
+}export function parseClient(ua: string | null | undefined): ClientInfo {
   const s = (ua ?? "").trim();
   if (!s) return { deviceType: "unknown", browser: "unknown", os: "unknown", isBot: false };
   const isBot = BOT.test(s);
@@ -39,4 +37,36 @@ export function parseClient(ua: string | null | undefined): ClientInfo {
     : /Linux/i.test(s) ? "Linux"
     : "Other";
   return { deviceType, browser, os, isBot };
+}
+
+// API callers are programs, not readers: name the ones worth telling apart so the admin can see which
+// agent or runtime is actually consuming the interface. Order matters — the in-app SDKs announce
+// themselves before the runtime that hosts them.
+const API_CLIENTS: [RegExp, string][] = [
+  [/Claude|anthropic/i, "Claude"],
+  [/ChatGPT|OpenAI|GPTBot/i, "ChatGPT"],
+  [/Cursor/i, "Cursor"],
+  [/Copilot/i, "GitHub Copilot"],
+  [/Codex/i, "Codex"],
+  [/Gemini/i, "Gemini"],
+  [/Perplexity/i, "Perplexity"],
+  [/DeepSeek/i, "DeepSeek"],
+  [/Windsurf/i, "Windsurf"],
+  [/Trae/i, "Trae"],
+  [/Dify|LangChain|LlamaIndex/i, "Agent 框架"],
+  [/python-requests|python-urllib|aiohttp|httpx/i, "Python"],
+  [/node-fetch|undici|axios/i, "Node"],
+  [/go-http-client/i, "Go"],
+  [/okhttp|java\//i, "Java"],
+  [/curl\//i, "curl"],
+  [/wget\//i, "wget"],
+];
+
+export function clientName(ua: string | null | undefined): string | null {
+  const s = (ua ?? "").trim();
+  if (!s) return null;
+  for (const [re, name] of API_CLIENTS) if (re.test(s)) return name;
+  // Otherwise the leading product token is still a usable label ("SomeAgent/2.1" → "SomeAgent").
+  const m = s.match(/^([A-Za-z][\w.-]{1,30})\//);
+  return m ? m[1] : null;
 }

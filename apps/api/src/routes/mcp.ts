@@ -20,6 +20,8 @@ import { SearchBusyError } from "@aihot/backend/publication/pool";
 import { resolveStory, v1HotTopics, v1Story } from "@aihot/backend/publication/stories";
 import { dailyWithNotes, isPeriodKey, v1Period } from "@aihot/backend/publication/reports";
 import { requestNotice, serverModules, type McpNotice } from "@aihot/backend/modules";
+import { recordApiHit } from "@aihot/backend/analytics/api";
+import { clientName, parseClient } from "@aihot/backend/analytics/client";
 
 /** What each tool is for, in the order the instructions name them; the modules' come last. */
 const USES = [
@@ -32,7 +34,7 @@ const USES = [
 ];
 
 const abilities = () => serverModules().flatMap((m) => m.agent?.abilities ?? []);
-const requestLog = new AsyncLocalStorage<FastifyRequest["log"]>();
+const requestContext = new AsyncLocalStorage<FastifyRequest>();
 
 function instructions(): string {
   const uses = [...USES, ...abilities().map((a) => `${mcpToolName(a.mcp.tool)} ${a.mcp.use}`)];
@@ -59,16 +61,49 @@ function fail(code: string, message: string) {
  */
 function safe<A>(tool: string, run: (args: A) => Promise<ReturnType<typeof ok> | ReturnType<typeof fail>>) {
   return async (args: A) => {
+    const started = performance.now();
+    const req = requestContext.getStore();
+    const record = (status: number) => {
+      try {
+        recordToolCall(tool, status, Math.round(performance.now() - started), req);
+      } catch {
+        // Counting a tool call must never be the reason it fails.
+      }
+    };
     try {
-      return await run(args);
+      const result = await run(args);
+      record("isError" in result ? 400 : 200);
+      return result;
     } catch (error) {
-      if (error instanceof SearchBusyError) return fail("busy", "搜索繁忙，请稍后再试。");
-      const log = requestLog.getStore();
+      if (error instanceof SearchBusyError) {
+        record(429);
+        return fail("busy", "搜索繁忙，请稍后再试。");
+      }
+      record(500);
+      const log = req?.log;
       if (log) log.error({ err: error, tool }, "mcp tool failed");
       else console.error(JSON.stringify({ level: "error", msg: "mcp tool failed", tool, err: logError(error) }));
       return fail("internal_error", `${SITE.name} 暂时无法完成这个请求，请稍后再试。`);
     }
   };
+}
+
+/** One row per tool call, under the caller's address: the transport is a single POST for every tool. */
+function recordToolCall(tool: string, status: number, durationMs: number, req: FastifyRequest | undefined) {
+  const ua = req?.headers["user-agent"] ?? null;
+  recordApiHit({
+    kind: "mcp",
+    surface: "mcp",
+    route: "/api/mcp",
+    tool,
+    method: "tool",
+    status,
+    durationMs,
+    client: clientName(ua),
+    userAgent: ua ?? null,
+    isBot: parseClient(ua).isBot,
+    ip: req?.ip ?? null,
+  });
 }
 
 const category = z.enum(PUBLIC_API_CATEGORY_KEYS).optional().describe(`Optional category: ${PUBLIC_API_CATEGORY_KEYS.join(", ")}.`);
@@ -353,7 +388,7 @@ export function registerMcp(app: FastifyInstance) {
     const request = new Request(`${config.siteUrl}${(req.raw.url ?? "/api/mcp")}`, { method: req.method, headers, body, signal: gone.signal });
     const parsed = req.method === "POST" && typeof req.body === "object" ? { parsedBody: req.body } : undefined;
     try {
-      return respond(reply, await requestLog.run(req.log, () => handlerFor(requestNotice("mcp", req)).fetch(request, parsed)));
+      return respond(reply, await requestContext.run(req, () => handlerFor(requestNotice("mcp", req)).fetch(request, parsed)));
     } catch (error) {
       req.log.error({ err: error }, "mcp error");
       return reply.code(500).type("application/json").send({ jsonrpc: "2.0", error: { code: -32603, message: "Internal error" }, id: null });
