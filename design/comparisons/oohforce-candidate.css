@@ -1,0 +1,46 @@
+/* MetroHot × Oohforce 品牌融合试验版：仅覆盖 V1.2 色彩令牌。 */
+:root {
+  /* 保留 V1.2 的雾灰表面与钢轨蓝交互，文字转为公司主站的中性炭黑体系。 */
+  --ink: #212121;
+  --ink-2: #383838;
+  --ink-3: #595959;
+  --ink-4: #666666;
+  --line: #e0e0e0;
+  --line-strong: #bdbdbd;
+  --line-soft: #ebebeb;
+  --prose-ink: #333333;
+
+  /* 浅色小字使用品牌橙的加深版；原橙只用于不需要文字对比的图形强调。 */
+  --hot: #b95100;
+  --hot-soft: rgba(239, 108, 0, 0.12);
+  --rank-1: #b95100;
+  --code-variable: #b95100;
+}
+
+[data-theme="dark"] {
+  /* 公司主站炭黑骨架，保留 V1.2 夜间钢轨蓝。 */
+  --bg: #212121;
+  --bg-sunk: #292929;
+  --bg-muted: #383838;
+  --surface: #282828;
+  --surface-2: #2e2e2e;
+  --raised: #363636;
+  --sidebar: #242424;
+  --daybar: #292929;
+
+  --ink: #f5f5f5;
+  --ink-2: #e0e0e0;
+  --ink-3: #bdbdbd;
+  --ink-4: #9ca3af;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --prose-ink: #e0e0e0;
+
+  /* 深色底可直接使用公司主站原橙，文字对比度为 5.23:1。 */
+  --hot: #ef6c00;
+  --hot-soft: rgba(239, 108, 0, 0.16);
+  --rank-1: #ef6c00;
+  --code-bg: #181818;
+  --code-variable: #ef6c00;
+}

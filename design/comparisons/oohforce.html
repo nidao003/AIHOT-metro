@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MetroHot 配色对比｜V1.2 vs 欧孚士品牌融合版</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f1f3f4; color: #202a30; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.65; }
+    header { background: #212121; color: #f7f8f8; }
+    .header-inner, main { width: min(1500px, calc(100% - 40px)); margin: 0 auto; }
+    .header-inner { padding: 32px 0 28px; }
+    .wordmark { font-size: 15px; font-weight: 850; letter-spacing: -0.02em; }
+    h1 { margin-top: 10px; font-size: clamp(25px, 3vw, 38px); line-height: 1.25; }
+    .subtitle { max-width: 900px; margin-top: 10px; color: #c9d0d3; font-size: 14px; }
+    .switch-link { display: inline-block; margin-top: 14px; color: #ffb26b; font-size: 13px; font-weight: 650; }
+    main { padding: 24px 0 56px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .controls button { padding: 8px 16px; border: 1px solid #d2d8db; border-radius: 8px; background: #fff; color: #455259; font: inherit; font-size: 13px; cursor: pointer; }
+    .controls button.active { border-color: #212121; background: #212121; color: #fff; }
+    .controls button:focus-visible, a:focus-visible { outline: 3px solid #ef6c00; outline-offset: 3px; }
+    .compare-view[hidden] { display: none; }
+    .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
+    .legend div { padding: 12px 16px; border: 1px solid #d8dddf; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 700; }
+    .dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
+    .screenshots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    figure { min-width: 0; }
+    figure img { display: block; width: 100%; height: auto; border: 1px solid #cfd5d8; background: #fff; }
+    figcaption { padding: 8px 2px; color: #5e6a70; font-size: 12px; }
+    .mobile-sheet { display: block; width: min(816px, 100%); margin: 0 auto; border: 1px solid #cfd5d8; }
+    .download { margin-top: 12px; font-size: 13px; }
+    .download a { color: #303c42; font-weight: 650; }
+    .analysis { margin-top: 32px; padding: 24px; border: 1px solid #d8dddf; border-radius: 10px; background: #fff; }
+    .analysis h2 { font-size: 21px; }
+    .analysis-intro { margin-top: 5px; color: #657176; font-size: 13px; }
+    .table-wrap { margin-top: 18px; overflow-x: auto; }
+    table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 12px; border-bottom: 1px solid #e5e8e9; text-align: left; }
+    th { color: #657176; font-size: 12px; font-weight: 600; }
+    td:nth-child(2), td:nth-child(3) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+    .note { padding: 18px; border: 1px solid #e0e4e6; border-radius: 8px; background: #fafafa; }
+    .note h3 { font-size: 16px; }
+    .note ul { margin: 8px 0 0 18px; color: #59656b; font-size: 13px; }
+    .note li + li { margin-top: 5px; }
+    .accessibility { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e0e4e6; color: #59656b; font-size: 13px; }
+    footer { margin-top: 20px; color: #6b767b; font-size: 12px; }
+    @media (max-width: 900px) {
+      .header-inner, main { width: min(100% - 24px, 1500px); }
+      .screenshots, .notes { grid-template-columns: 1fr; }
+      .legend { gap: 8px; }
+      .legend div { padding: 10px; font-size: 12px; }
+      .analysis { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="wordmark">MetroHot · 配色评审</div>
+      <h1>V1.2 钢轨蓝版 vs 欧孚士品牌融合版</h1>
+      <p class="subtitle">两张图来自同一次页面加载、同一份线上内容。候选版只覆盖色彩令牌：保留钢轨蓝交互，以公司主站的炭黑与橙色调整文字、热点和深色基底，不改变布局、字号、间距和 DOM。</p>
+      <a class="switch-link" href="index.html">查看“项目原始版 vs V1.2”对比</a>
+    </div>
+  </header>
+  <main>
+    <div class="controls" role="group" aria-label="选择对比视图">
+      <button class="active" data-view="light" type="button">浅色桌面</button>
+      <button data-view="dark" type="button">深色桌面</button>
+      <button data-view="mobile" type="button">浅色手机</button>
+      <button data-view="tokens" type="button">关键色值</button>
+    </div>
+
+    <section class="compare-view" id="view-light">
+      <div class="legend"><div><span class="dot" style="--dot:#245f9e"></span>左：当前 V1.2</div><div><span class="dot" style="--dot:#ef6c00"></span>右：欧孚士品牌融合版</div></div>
+      <div class="screenshots">
+        <figure><a href="brand-current-desktop.png"><img src="brand-current-desktop.png" alt="当前 V1.2 雾灰与钢轨蓝配色的桌面首页"></a><figcaption>V1.2：蓝灰文字，#B94A32 警示橙红。</figcaption></figure>
+        <figure><a href="brand-oohforce-desktop.png"><img src="brand-oohforce-desktop.png" alt="保留钢轨蓝并融合炭黑与欧孚士橙的桌面首页"></a><figcaption>融合版：#212121 炭黑文字，#B95100 可读深橙。</figcaption></figure>
+      </div>
+      <div class="download"><a href="oohforce-comparison-desktop.png">打开桌面并排原图</a></div>
+    </section>
+
+    <section class="compare-view" id="view-dark" hidden>
+      <div class="legend"><div><span class="dot" style="--dot:#78aee8"></span>左：当前 V1.2 深色</div><div><span class="dot" style="--dot:#ef6c00"></span>右：欧孚士品牌融合深色</div></div>
+      <div class="screenshots">
+        <figure><a href="brand-current-dark.png"><img src="brand-current-dark.png" alt="当前 V1.2 蓝灰与夜间钢轨蓝配色的深色首页"></a><figcaption>V1.2：#101820 深蓝灰，#E08368 浅橙红。</figcaption></figure>
+        <figure><a href="brand-oohforce-dark.png"><img src="brand-oohforce-dark.png" alt="炭黑与欧孚士原橙配色的深色首页"></a><figcaption>融合版：#212121 公司炭黑，#EF6C00 品牌原橙。</figcaption></figure>
+      </div>
+      <div class="download"><a href="oohforce-comparison-dark.png">打开深色并排原图</a></div>
+    </section>
+
+    <section class="compare-view" id="view-mobile" hidden>
+      <img class="mobile-sheet" src="oohforce-comparison-mobile.png" alt="当前 V1.2 与欧孚士品牌融合版的手机首页并排对比">
+      <div class="download"><a href="brand-current-mobile.png">V1.2 手机单独截图</a> · <a href="brand-oohforce-mobile.png">融合版手机单独截图</a></div>
+    </section>
+
+    <section class="compare-view" id="view-tokens" hidden>
+      <div class="analysis" style="margin-top:0">
+        <h2>关键色值对照</h2>
+        <p class="analysis-intro">V1.2 取自当前共用品牌令牌；候选值来自欧孚士官网实际计算样式，并对浅色文字做了可读性加深。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>语义</th><th>当前 V1.2</th><th>品牌融合试验版</th><th>直观差异</th></tr></thead>
+            <tbody>
+              <tr><td>浅色页面底色</td><td>#F4F6F8</td><td>#F4F6F8</td><td>保留站台雾灰</td></tr>
+              <tr><td>浅色主文字</td><td>#172733</td><td>#212121</td><td>蓝灰墨 → 公司炭黑</td></tr>
+              <tr><td>浅色主交互色</td><td>#245F9E</td><td>#245F9E</td><td>钢轨蓝不变</td></tr>
+              <tr><td>浅色热点文字</td><td>#B94A32</td><td>#B95100</td><td>橙红 → 可读品牌深橙</td></tr>
+              <tr><td>品牌原橙</td><td>未单独定义</td><td>#EF6C00</td><td>用于图形强调与深色热点</td></tr>
+              <tr><td>深色页面底色</td><td>#101820</td><td>#212121</td><td>深蓝灰 → 公司炭黑</td></tr>
+              <tr><td>深色主交互色</td><td>#78AEE8</td><td>#78AEE8</td><td>夜间钢轨蓝不变</td></tr>
+              <tr><td>深色热点</td><td>#E08368</td><td>#EF6C00</td><td>浅橙红 → 品牌原橙</td></tr>
+              <tr><td>深色次要文字</td><td>#93A8B7</td><td>#9CA3AF</td><td>蓝灰 → 公司中性灰</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="analysis">
+      <h2>判断时可以重点看这三点</h2>
+      <p class="analysis-intro">两版只比较色彩倾向，不预设哪一版更好。</p>
+      <div class="notes">
+        <div class="note"><h3>当前 V1.2</h3><ul><li>蓝灰文字与雾灰底统一，城轨设施和公共信息感更强。</li><li>热点偏橙红，与钢轨蓝的冷暖距离更明确。</li><li>深色延续夜间站台概念，整体蓝调更完整。</li></ul></div>
+        <div class="note"><h3>欧孚士品牌融合版</h3><ul><li>炭黑文字更中性，与公司主站的黑白灰体系更接近。</li><li>热点转向橙色色相，建立与母公司品牌的视觉联系。</li><li>深色炭黑与原橙的公司识别最直接，钢轨蓝仍负责普通交互。</li></ul></div>
+      </div>
+      <div class="accessibility">对比度校验：浅色深橙 #B95100 在 #F4F6F8 上为 4.57:1，白字在 #B95100 上为 4.95:1；深色 #EF6C00 在 #212121 上为 5.23:1，#9CA3AF 在 #212121 上为 6.34:1。品牌原橙不直接用于浅色小字。</div>
+    </section>
+    <footer>本页仅生成配色预览，不修改生产令牌、不部署。原始版与 V1.2 的对比仍保留在 index.html。</footer>
+  </main>
+  <script>
+    const buttons = document.querySelectorAll('[data-view]');
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => {
+        buttons.forEach((item) => item.classList.toggle('active', item === button));
+        document.querySelectorAll('.compare-view').forEach((view) => {
+          view.hidden = view.id !== `view-${button.dataset.view}`;
+        });
+      });
+    });
+  </script>
+</body>
+</html>

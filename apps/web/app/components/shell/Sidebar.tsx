@@ -26,8 +26,10 @@ function SideLink({ item, dot }: { item: NavItem; dot: boolean }) {
     <IntentLink
       to={item.to}
       aria-current={isActive ? "page" : undefined}
-      className={`flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[14px] transition-colors duration-150 ${
-        isActive ? "bg-accent/10 font-semibold text-ink dark:bg-accent-soft" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
+      className={`relative flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[14px] transition-colors duration-150 ${
+        isActive
+          ? "bg-accent-soft font-semibold text-accent before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-accent"
+          : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
       }`}
     >
       <span className={`flex w-[22px] shrink-0 justify-center ${isActive ? "text-accent" : ""}`}>
@@ -42,7 +44,7 @@ function SideLink({ item, dot }: { item: NavItem; dot: boolean }) {
 export function Sidebar({ changelogVersion }: { changelogVersion: string | null }) {
   const dot = useChangelogDot(changelogVersion);
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[180px] shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-3.5 pt-6 lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-[var(--sidebar-w)] shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-3.5 pt-6 lg:flex">
       <Link to="/" className="mb-3 flex flex-col justify-center px-1 text-ink group" aria-label={`${SITE.name} 首页`}>
         <Wordmark size={24} />
         <span className="mt-1 text-[11px] font-medium text-ink-4 tracking-tight group-hover:text-accent transition-colors">{SITE.tagline}</span>

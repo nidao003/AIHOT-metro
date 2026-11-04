@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { config, REPO_ROOT } from "../config.ts";
 import { SITE } from "@aihot/site";
 
-export const OG_TEMPLATE_VERSION = "og-2026-10-27.1";
+export const OG_TEMPLATE_VERSION = "og-2026-11-04.1";
 const WIDTH = 1200;
 const HEIGHT = 630;
 const CACHE_DIR = path.join(config.dataDir, "ogcache");
@@ -20,7 +20,7 @@ export interface OgCard {
   meta?: string | null;
   /** Small emphasised figure on the right (e.g. an item score). */
   badge?: { value: string; label: string } | null;
-  accent?: "teal" | "hot" | "amber";
+  accent?: "accent" | "hot" | "amber";
 }
 
 let fontsPromise: Promise<Array<{ name: string; data: Buffer; weight: 400 | 700; style: "normal" }>> | null = null;
@@ -70,15 +70,12 @@ export async function brandMark(file: string, height: number): Promise<Node | nu
   return found && h("img", { height }, undefined, { src: found.src, height, width: Math.round(height * found.aspect) });
 }
 
-/** The site name as a wordmark: bold, with the accent dot the cards use. */
-export function nameMark(size: number, color: string, dot: string): Node {
-  return h("div", { display: "flex", alignItems: "center" }, [
-    h("div", { width: size * 0.36, height: size * 0.36, borderRadius: 999, backgroundColor: dot, marginRight: size * 0.28 }),
-    h("div", { display: "flex", fontSize: size, fontWeight: 700, color, letterSpacing: 0.5 }, SITE.name),
-  ]);
+/** The site name as a wordmark: plain bold type only, no dot or symbol (brand rule). */
+export function nameMark(size: number, color: string): Node {
+  return h("div", { display: "flex", fontSize: size, fontWeight: 700, color, letterSpacing: 0.5 }, SITE.name);
 }
 
-const ACCENTS = { teal: "#2ce2e8", hot: "#ff7a5f", amber: "#e2b454" } as const;
+const ACCENTS = { accent: "#78AEE8", hot: "#E08368", amber: "#D8B976" } as const;
 
 export function clamp(text: string, max: number) {
   const chars = [...text.replace(/\s+/g, " ").trim()];
@@ -86,7 +83,7 @@ export function clamp(text: string, max: number) {
 }
 
 async function tree(card: OgCard): Promise<Node> {
-  const accent = ACCENTS[card.accent ?? "teal"];
+  const accent = ACCENTS[card.accent ?? "accent"];
   const title = clamp(card.title, 64);
   const titleSize = [...title].length > 40 ? 50 : [...title].length > 24 ? 58 : 66;
   return h(
@@ -98,14 +95,14 @@ async function tree(card: OgCard): Promise<Node> {
       flexDirection: "column",
       padding: "64px 72px",
       fontFamily: "Noto Sans SC",
-      color: "#e6eded",
-      backgroundColor: "#0a1012",
-      backgroundImage: "radial-gradient(circle at 88% 8%, rgba(44,226,232,0.28), rgba(10,16,18,0) 46%), radial-gradient(circle at 0% 100%, rgba(23,107,117,0.35), rgba(10,16,18,0) 50%)",
+      color: "#E5EDF3",
+      backgroundColor: "#101820",
+      backgroundImage: "radial-gradient(circle at 88% 8%, rgba(120,174,232,0.28), rgba(16,24,32,0) 46%), radial-gradient(circle at 0% 100%, rgba(36,95,158,0.35), rgba(16,24,32,0) 50%)",
     },
     [
       h("div", { display: "flex", alignItems: "center", justifyContent: "space-between" }, [
-        (await brandMark("wordmark-dark.svg", 40)) ?? nameMark(34, "#e6eded", "#2ce2e8"),
-        h("div", { display: "flex", fontSize: 24, color: "#82939a" }, SITE_HOST),
+        (await brandMark("wordmark-dark.svg", 40)) ?? nameMark(34, "#E5EDF3"),
+        h("div", { display: "flex", fontSize: 24, color: "#93A8B7" }, SITE_HOST),
       ]),
       h("div", { display: "flex", marginTop: 56, alignItems: "center" }, [
         h("div", { width: 10, height: 10, borderRadius: 999, backgroundColor: accent, marginRight: 14 }),
@@ -113,18 +110,18 @@ async function tree(card: OgCard): Promise<Node> {
       ]),
       h("div", { display: "flex", flex: 1, marginTop: 22, gap: 40 }, [
         h("div", { display: "flex", flexDirection: "column", flex: 1 }, [
-          h("div", { display: "flex", fontSize: titleSize, fontWeight: 700, lineHeight: 1.25, color: "#ffffff" }, title),
+          h("div", { display: "flex", fontSize: titleSize, fontWeight: 700, lineHeight: 1.25, color: "#FFFFFF" }, title),
           // Long titles take three lines; the summary then gets one line so nothing reaches the footer.
-          card.subtitle ? h("div", { display: "flex", marginTop: 22, fontSize: 28, lineHeight: 1.5, color: "#b1bec0" }, clamp(card.subtitle, [...title].length > 40 ? 26 : [...title].length > 24 ? 50 : 78)) : null,
+          card.subtitle ? h("div", { display: "flex", marginTop: 22, fontSize: 28, lineHeight: 1.5, color: "#A6B8C5" }, clamp(card.subtitle, [...title].length > 40 ? 26 : [...title].length > 24 ? 50 : 78)) : null,
         ].filter(Boolean)),
         card.badge
           ? h("div", { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 170, height: 170, borderRadius: 999, border: `6px solid ${accent}` }, [
-              h("div", { display: "flex", fontSize: 58, fontWeight: 700, color: "#ffffff" }, card.badge.value),
-              h("div", { display: "flex", fontSize: 22, color: "#82939a" }, card.badge.label),
+              h("div", { display: "flex", fontSize: 58, fontWeight: 700, color: "#FFFFFF" }, card.badge.value),
+              h("div", { display: "flex", fontSize: 22, color: "#93A8B7" }, card.badge.label),
             ])
           : null,
       ].filter(Boolean)),
-      card.meta ? h("div", { display: "flex", fontSize: 24, color: "#82939a", borderTop: "1px solid rgba(230,237,237,0.12)", paddingTop: 22 }, clamp(card.meta, 70)) : null,
+      card.meta ? h("div", { display: "flex", fontSize: 24, color: "#93A8B7", borderTop: "1px solid rgba(229,237,243,0.12)", paddingTop: 22 }, clamp(card.meta, 70)) : null,
     ].filter(Boolean),
   );
 }

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MetroHot 配色对比｜项目原始版 vs 钢轨蓝版</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f1f3f4; color: #202a30; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.65; }
+    header { background: #202a30; color: #f7f8f8; }
+    .header-inner, main { width: min(1500px, calc(100% - 40px)); margin: 0 auto; }
+    .header-inner { padding: 32px 0 28px; }
+    .wordmark { font-size: 15px; font-weight: 850; letter-spacing: -0.02em; }
+    h1 { margin-top: 10px; font-size: clamp(25px, 3vw, 38px); line-height: 1.25; }
+    .subtitle { max-width: 850px; margin-top: 10px; color: #c9d0d3; font-size: 14px; }
+    main { padding: 24px 0 56px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .controls button { padding: 8px 16px; border: 1px solid #d2d8db; border-radius: 8px; background: #fff; color: #455259; font: inherit; font-size: 13px; cursor: pointer; }
+    .controls button.active { border-color: #202a30; background: #202a30; color: #fff; }
+    .compare-view[hidden] { display: none; }
+    .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
+    .legend div { padding: 12px 16px; border: 1px solid #d8dddf; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 700; }
+    .dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--dot); }
+    .screenshots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+    figure { min-width: 0; }
+    figure img { display: block; width: 100%; height: auto; border: 1px solid #cfd5d8; background: #fff; }
+    figcaption { padding: 8px 2px; color: #5e6a70; font-size: 12px; }
+    .mobile-sheet { display: block; width: min(816px, 100%); margin: 0 auto; border: 1px solid #cfd5d8; }
+    .download { margin-top: 12px; font-size: 13px; }
+    .download a { color: #303c42; font-weight: 650; }
+    .analysis { margin-top: 32px; padding: 24px; border: 1px solid #d8dddf; border-radius: 10px; background: #fff; }
+    .analysis h2 { font-size: 21px; }
+    .analysis-intro { margin-top: 5px; color: #657176; font-size: 13px; }
+    .table-wrap { margin-top: 18px; overflow-x: auto; }
+    table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 12px; border-bottom: 1px solid #e5e8e9; text-align: left; }
+    th { color: #657176; font-size: 12px; font-weight: 600; }
+    td:nth-child(2), td:nth-child(3) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+    .note { padding: 18px; border: 1px solid #e0e4e6; border-radius: 8px; background: #fafafa; }
+    .note h3 { font-size: 16px; }
+    .note ul { margin: 8px 0 0 18px; color: #59656b; font-size: 13px; }
+    .note li + li { margin-top: 5px; }
+    footer { margin-top: 20px; color: #6b767b; font-size: 12px; }
+    @media (max-width: 900px) {
+      .header-inner, main { width: min(100% - 24px, 1500px); }
+      .screenshots, .notes { grid-template-columns: 1fr; }
+      .legend { gap: 8px; }
+      .legend div { padding: 10px; font-size: 12px; }
+      .analysis { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="wordmark">MetroHot · 配色评审</div>
+      <h1>项目原始版 vs 钢轨蓝版</h1>
+      <p class="subtitle">所有截图来自同一次页面加载、同一份线上内容。原始版只覆盖旧颜色与阴影令牌，不改变当前布局、字号、间距和 DOM，便于单独判断配色。</p>
+    </div>
+  </header>
+  <main>
+    <div class="controls" role="group" aria-label="选择对比视图">
+      <button class="active" data-view="light" type="button">浅色桌面</button>
+      <button data-view="dark" type="button">深色桌面</button>
+      <button data-view="mobile" type="button">浅色手机</button>
+      <button data-view="tokens" type="button">关键色值</button>
+    </div>
+
+    <section class="compare-view" id="view-light">
+      <div class="legend"><div><span class="dot" style="--dot:#176b75"></span>左：项目原始版</div><div><span class="dot" style="--dot:#245f9e"></span>右：当前钢轨蓝版</div></div>
+      <div class="screenshots">
+        <figure><a href="original-desktop.png"><img src="original-desktop.png" alt="项目原始暖纸白与深青配色的桌面首页"></a><figcaption>原始版：#FAF9F6 暖纸白，#176B75 深青。</figcaption></figure>
+        <figure><a href="current-desktop.png"><img src="current-desktop.png" alt="当前雾灰与钢轨蓝配色的桌面首页"></a><figcaption>当前版：#F4F6F8 雾灰，#245F9E 钢轨蓝。</figcaption></figure>
+      </div>
+      <div class="download"><a href="palette-comparison-desktop.png">打开桌面并排原图</a></div>
+    </section>
+
+    <section class="compare-view" id="view-dark" hidden>
+      <div class="legend"><div><span class="dot" style="--dot:#12ccd8"></span>左：项目原始深色</div><div><span class="dot" style="--dot:#78aee8"></span>右：当前钢轨蓝深色</div></div>
+      <div class="screenshots">
+        <figure><a href="original-dark.png"><img src="original-dark.png" alt="项目原始炭黑与亮青配色的深色首页"></a><figcaption>原始深色：#13191C 炭黑，#12CCD8 高亮青。</figcaption></figure>
+        <figure><a href="current-dark.png"><img src="current-dark.png" alt="当前蓝灰与夜间钢轨蓝配色的深色首页"></a><figcaption>当前深色：#101820 蓝灰，#78AEE8 夜间钢轨蓝。</figcaption></figure>
+      </div>
+      <div class="download"><a href="palette-comparison-dark.png">打开深色并排原图</a></div>
+    </section>
+
+    <section class="compare-view" id="view-mobile" hidden>
+      <img class="mobile-sheet" src="palette-comparison-mobile.png" alt="项目原始版与当前钢轨蓝版的手机首页并排对比">
+      <div class="download"><a href="original-mobile.png">原始手机单独截图</a> · <a href="current-mobile.png">当前手机单独截图</a></div>
+    </section>
+
+    <section class="compare-view" id="view-tokens" hidden>
+      <div class="analysis" style="margin-top:0">
+        <h2>关键色值对照</h2>
+        <p class="analysis-intro">色值均取自项目原始全局样式与当前共用品牌令牌。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>语义</th><th>项目原始版</th><th>当前钢轨蓝版</th><th>直观差异</th></tr></thead>
+            <tbody>
+              <tr><td>浅色页面底色</td><td>#FAF9F6</td><td>#F4F6F8</td><td>暖纸感 → 冷雾灰</td></tr>
+              <tr><td>浅色主文字</td><td>#202A30</td><td>#172733</td><td>当前更偏蓝，明度略低</td></tr>
+              <tr><td>浅色主交互色</td><td>#176B75</td><td>#245F9E</td><td>深青 → 钢轨蓝</td></tr>
+              <tr><td>热点橙红</td><td>#B3402A</td><td>#B94A32</td><td>当前略亮，语义不变</td></tr>
+              <tr><td>精选琥珀</td><td>#B8873A</td><td>#946818</td><td>当前更深、更克制</td></tr>
+              <tr><td>深色页面底色</td><td>#13191C</td><td>#101820</td><td>炭黑 → 深蓝灰</td></tr>
+              <tr><td>深色主交互色</td><td>#12CCD8</td><td>#78AEE8</td><td>高亮青 → 柔和亮蓝</td></tr>
+              <tr><td>深色热点</td><td>#D86A52</td><td>#E08368</td><td>当前略浅，保持暖色提示</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="analysis">
+      <h2>判断时可以重点看这三点</h2>
+      <p class="analysis-intro">以下是视觉差异，不预设哪一版更好。</p>
+      <div class="notes">
+        <div class="note"><h3>项目原始版</h3><ul><li>暖纸白让页面更像阅读型出版物，整体温和。</li><li>深青与热点橙红的色相差异较大，选中态不夸张。</li><li>深色亮青非常醒目，导航和焦点的视觉刺激更强。</li></ul></div>
+        <div class="note"><h3>当前钢轨蓝版</h3><ul><li>冷雾灰与蓝灰文字更接近线网、设施和导视系统。</li><li>蓝色选中态与中性底的分离更明确，导航位置更显眼。</li><li>深色主色降低饱和度，琥珀也更深，整体更沉稳。</li></ul></div>
+      </div>
+    </section>
+    <footer>对比素材：MetroHot 首页真实线上内容。原始配色备份位于 design/backups/metrohot-project-original/；当前规范版本为 V1.2。</footer>
+  </main>
+  <script>
+    const buttons = document.querySelectorAll('[data-view]');
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => {
+        buttons.forEach((item) => item.classList.toggle('active', item === button));
+        document.querySelectorAll('.compare-view').forEach((view) => {
+          view.hidden = view.id !== `view-${button.dataset.view}`;
+        });
+      });
+    });
+  </script>
+</body>
+</html>

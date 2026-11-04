@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MetroHot 视觉标准与设计系统规范站 V1.0</title>
+  <title>MetroHot 视觉标准与设计系统规范站 V1.2</title>
   <link rel="stylesheet" href="../tokens.css">
   <style>
     /* 规范站基础样式与重置 */
@@ -509,15 +509,16 @@
       justify-content: center;
       font-size: 12px;
       font-weight: 800;
-      color: #fff;
+      color: var(--rank-rest);
+      background: var(--bg-sunk);
       font-variant-numeric: tabular-nums;
-      shrink: 0;
+      flex-shrink: 0;
     }
 
-    .rank-1 { background: var(--rank-1); }
-    .rank-2 { background: var(--rank-2); }
-    .rank-3 { background: var(--rank-3); }
-    .rank-rest { background: var(--rank-rest); }
+    .rank-1 { background: var(--hot-soft); color: var(--rank-1); }
+    .rank-2 { background: var(--amber-soft); color: var(--rank-2); }
+    .rank-3 { background: var(--amber-soft); color: var(--rank-3); }
+    .rank-rest { background: var(--bg-sunk); color: var(--rank-rest); }
 
     .hot-title {
       flex: 1;
@@ -538,10 +539,11 @@
       font-family: var(--font-mono);
       font-size: var(--text-xs);
       font-weight: 700;
-      color: var(--hot);
+      color: var(--ink-2);
       display: flex;
       align-items: center;
       gap: 4px;
+      white-space: nowrap;
     }
 
     /* 08 章节：资讯流与事实聚合卡 */
@@ -589,8 +591,8 @@
     }
 
     .story-source {
-      font-weight: 700;
-      color: var(--accent);
+      font-weight: 500;
+      color: var(--ink-4);
     }
 
     .story-headline {
@@ -710,7 +712,7 @@
   <header class="topbar">
     <div class="brand-wrap">
       <span class="brand-title">MetroHot</span>
-      <span class="brand-badge">标准 V1.0</span>
+      <span class="brand-badge">标准 V1.2</span>
     </div>
     <div class="top-actions">
       <button class="theme-toggle-btn" id="themeToggleBtn">
@@ -748,15 +750,15 @@
 
       <div class="principles-grid">
         <div class="principle-card">
-          <h4>🚉 内容先于容器</h4>
+          <h4>内容先于容器</h4>
           <p>资讯标题、聚合事实与行业数据是第一主角。避免多层嵌套的装饰外框，不依靠留白撑起无物的内容。</p>
         </div>
         <div class="principle-card">
-          <h4>🚦 色彩即是语义</h4>
-          <p>单屏仅保留一个强视觉落点。信号青表示导航与位置，警示橙表示热度与异动，拒绝无目的的彩虹色。</p>
+          <h4>色彩即是语义</h4>
+          <p>单屏仅保留一个强视觉落点。钢轨蓝表示导航与位置，警示橙表示热度与异动，拒绝无目的的彩虹色。</p>
         </div>
         <div class="principle-card">
-          <h4>🔤 纯字标自立</h4>
+          <h4>纯字标自立</h4>
           <p>不需要额外的图形 Logo 或徽标，名字本身就是完整的视觉识别。字重 900、紧凑字距，自成力量。</p>
         </div>
       </div>
@@ -805,7 +807,7 @@
           <li><strong>不要图形 Logo</strong>：严禁在名字前后添加任何图标、切片图形或圆点标记；</li>
           <li><strong>大小写规范</strong>：严格书写为大驼峰 <code>MetroHot</code>（M 与 H 大写，其余小写）；</li>
           <li><strong>字距收紧</strong>：统一使用 <code>tracking-[-0.03em]</code>，形成紧凑有力的块面质感；</li>
-          <li><strong>色彩纯正</strong>：浅色使用 <code>--ink: #17292F</code>，深色反白使用 <code>--ink: #E6EEEC</code>，严禁把单词拆成两截不同颜色。</li>
+          <li><strong>色彩纯正</strong>：浅色使用 <code>--ink: #172733</code>，深色反白使用 <code>--ink: #E5EDF3</code>，严禁把单词拆成两截不同颜色。</li>
         </ul>
       </div>
 
@@ -829,15 +831,15 @@
 
       <div class="color-grid">
         <div class="color-card" onclick="copyToken('--accent')">
-          <div class="color-chip" style="background:var(--accent); color:var(--accent-contrast);">#007A80</div>
+          <div class="color-chip" style="background:var(--accent); color:var(--accent-contrast);">#245F9E</div>
           <div class="color-info">
             <div class="color-token">--accent</div>
-            <div class="color-desc">信号青 · 主交互/当前导航/节点</div>
+            <div class="color-desc">钢轨蓝 · 主交互/当前导航/节点</div>
           </div>
         </div>
 
         <div class="color-card" onclick="copyToken('--hot')">
-          <div class="color-chip" style="background:var(--hot); color:#fff;">#C4482E</div>
+          <div class="color-chip" style="background:var(--hot); color:#fff;">#B94A32</div>
           <div class="color-info">
             <div class="color-token">--hot</div>
             <div class="color-desc">警示橙红 · 热点榜首/上升趋势</div>
@@ -845,7 +847,7 @@
         </div>
 
         <div class="color-card" onclick="copyToken('--amber')">
-          <div class="color-chip" style="background:var(--amber); color:#fff;">#A97A24</div>
+          <div class="color-chip" style="background:var(--amber); color:#fff;">#946818</div>
           <div class="color-info">
             <div class="color-token">--amber</div>
             <div class="color-desc">琥珀精选 · 重点推荐/日报刊头</div>
@@ -861,18 +863,18 @@
         </div>
 
         <div class="color-card" onclick="copyToken('--ink')">
-          <div class="color-chip" style="background:var(--ink); color:var(--bg);">#17292F</div>
+          <div class="color-chip" style="background:var(--ink); color:var(--bg);">#172733</div>
           <div class="color-info">
             <div class="color-token">--ink</div>
-            <div class="color-desc">深夜蓝绿 · 大标题/高对比度</div>
+            <div class="color-desc">深夜蓝灰 · 大标题/高对比度</div>
           </div>
         </div>
 
         <div class="color-card" onclick="copyToken('--bg')">
-          <div class="color-chip" style="background:var(--bg); color:var(--ink); border-bottom:1px solid var(--line);">#F5F7F6</div>
+          <div class="color-chip" style="background:var(--bg); color:var(--ink); border-bottom:1px solid var(--line);">#F4F6F8</div>
           <div class="color-info">
             <div class="color-token">--bg</div>
-            <div class="color-desc">站台灰白 · 页面基础底色</div>
+            <div class="color-desc">站台雾灰 · 页面基础底色</div>
           </div>
         </div>
 
@@ -885,7 +887,7 @@
         </div>
 
         <div class="color-card" onclick="copyToken('--line')">
-          <div class="color-chip" style="background:var(--line); color:var(--ink-3);">#DCE4E0</div>
+          <div class="color-chip" style="background:var(--line); color:var(--ink-3);">#D8E1E7</div>
           <div class="color-info">
             <div class="color-token">--line</div>
             <div class="color-desc">发丝线 · 1px 结构分界</div>
@@ -979,24 +981,24 @@
       <div class="section-header">
         <span class="section-num">CHAPTER 06</span>
         <h2 class="section-title">导视与导航组件</h2>
-        <p class="section-desc">将行业分类抽象为“地铁线路”，选中的分类即是“当前停靠站”。搜索框右侧带键盘快捷入口指示。</p>
+        <p class="section-desc">类别来自项目 taxonomy，选中的分类即是“当前停靠站”。搜索范围与线上一致，不增加读者理解成本。</p>
       </div>
 
       <div class="spec-preview-box">
         <div class="mock-nav-shell">
-          <div class="route-tab active">全部动态</div>
+          <div class="route-tab active">全部</div>
+          <div class="route-tab inactive">一手</div>
           <div class="route-tab inactive">车站商业</div>
-          <div class="route-tab inactive">规划建设</div>
-          <div class="route-tab inactive">智慧客流</div>
+          <div class="route-tab inactive">地铁广告</div>
           <div class="mock-search-box">
-            <span>🔍 搜索城市、车站、招投标...</span>
+            <span>搜索标题、摘要…</span>
             <span class="mock-kbd">/</span>
           </div>
         </div>
       </div>
 
       <div class="code-snippet">
-        <code>&lt;div class="route-tab active"&gt;全部动态&lt;/div&gt;
+        <code>&lt;div class="route-tab active"&gt;全部&lt;/div&gt;
 &lt;div class="route-tab inactive"&gt;车站商业&lt;/div&gt;</code>
         <button class="copy-btn" onclick="copySnippet(this)">复制</button>
       </div>
@@ -1007,34 +1009,30 @@
       <div class="section-header">
         <span class="section-num">CHAPTER 07</span>
         <h2 class="section-title">行业热点排行榜 (Metro Hotboard)</h2>
-        <p class="section-desc">首页最核心的高注意力区域。Top 1 警示橙红，Top 2 暖焦褐，Top 3 琥珀金，Top 4+ 导视冷灰，指标数字强制等宽。</p>
+        <p class="section-desc">采用线上真实热度形态：排名、长标题、来源、热度指数与趋势固定列对齐；不为每条资讯额外添加城市标签。</p>
       </div>
 
       <div class="spec-preview-box">
         <div class="hotboard-list">
           <div class="hotboard-row">
             <span class="rank-badge rank-1">1</span>
-            <span class="hot-title">上海地铁三线换乘枢纽完成信号系统升级，早高峰通过率提升 14%</span>
-            <span class="hot-city-tag">上海</span>
-            <span class="hot-score">🔥 98.6 ▲</span>
+            <span class="hot-title">进博会首日2号线国家会展中心站封站</span>
+            <span class="hot-score">31 · 持平</span>
           </div>
           <div class="hotboard-row">
             <span class="rank-badge rank-2">2</span>
-            <span class="hot-title">广州新一轮地铁商铺招商方案发布：地下商业街直连地下商业综合体</span>
-            <span class="hot-city-tag">广州</span>
-            <span class="hot-score">🔥 92.4 ▲</span>
+            <span class="hot-title">北京地铁1号线三站周末夜间封闭改造道岔</span>
+            <span class="hot-score">20 · ↓16%</span>
           </div>
           <div class="hotboard-row">
             <span class="rank-badge rank-3">3</span>
-            <span class="hot-title">港铁发布三季度运营财报：客运收入稳步回升，非票务收入占比扩大</span>
-            <span class="hot-city-tag">香港</span>
-            <span class="hot-score">🔥 87.1 ─</span>
+            <span class="hot-title">成都地铁12号线一期启动施工总承包招标</span>
+            <span class="hot-score">13 · ↓16%</span>
           </div>
           <div class="hotboard-row">
             <span class="rank-badge rank-rest">4</span>
-            <span class="hot-title">成都轨道交通第四期建设规划调整获批，新增两条市域铁路联络线</span>
-            <span class="hot-city-tag">成都</span>
-            <span class="hot-score" style="color:var(--ink-4);">79.5 ─</span>
+            <span class="hot-title">合肥轨道交通首发黟县赏秋发布会</span>
+            <span class="hot-score" style="color:var(--ink-4);">12 · ↓16%</span>
           </div>
         </div>
       </div>
@@ -1045,7 +1043,7 @@
       <div class="section-header">
         <span class="section-num">CHAPTER 08</span>
         <h2 class="section-title">资讯流与事实聚合卡 (Feed & Timeline)</h2>
-        <p class="section-desc">时间线节点严格映射真实时间。同一事实的多方信源自动收拢在一张卡片内，AI 推荐理由以浅青底独立注释块呈现。</p>
+        <p class="section-desc">时间线节点严格映射真实时间。摘要与推荐理由来自站内精选内容，注释色只用于模型写作部分。</p>
       </div>
 
       <div class="spec-preview-box">
@@ -1055,16 +1053,15 @@
 
           <div class="story-card">
             <div class="story-header">
-              <span class="story-source">上海发布 · 澎湃新闻 联合报道</span>
-              <span>· 10:24</span>
+              <span class="story-source">中国城市轨道交通网 · 行业要闻</span>
+              <span>· 12:00</span>
             </div>
-            <h3 class="story-headline">上海市域铁路嘉闵线首台大直径盾构机顺利始发，进入区间掘进阶段</h3>
-            <p class="story-abstract">嘉闵线正线全长 41.73 公里，设计时速 160 公里。本次始发的盾构机将承担全线关键标段的越江通道施工，是长三角多层次轨道交通网的关键工程节点。</p>
+            <h3 class="story-headline">『湖南』“十五五”交通规划：地铁城铁上新，建设长株城际铁路、长浏铁路、地铁7号线等</h3>
+            <p class="story-abstract">湖南省人民政府办公厅印发《湖南省现代化综合交通运输体系发展“十五五”规划》，提出到2030年基本形成现代化综合交通运输发展新格局。轨道交通方面，规划建设长沙至株洲城际铁路、长浏市域（郊）铁路黄花机场至集里段。</p>
 
             <div class="ai-note-box">
-              <span>💡</span>
               <div>
-                <strong>推荐理由：</strong>该工程直接影响虹桥国际开放枢纽向北辐射能力，商业与车站广告资产规划进入启动期。
+                <strong>推荐理由：</strong>湖南省“十五五”交通规划明确长沙多条地铁新线与城际铁路建设时序，可观察都市圈轨道网未来五年的落地节奏。
               </div>
             </div>
           </div>
@@ -1104,6 +1101,19 @@
     const themeIcon = document.getElementById('themeIcon');
     const themeLabel = document.getElementById('themeLabel');
 
+    // 色卡始终展示当前主题的真实令牌值，并同步校正文字颜色。
+    function syncColorChips() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const rootStyles = getComputedStyle(document.documentElement);
+      document.querySelectorAll('.color-card').forEach((card) => {
+        const token = card.querySelector('.color-token').textContent.trim();
+        const chip = card.querySelector('.color-chip');
+        const isNeutral = ['--bg', '--surface', '--line'].includes(token);
+        chip.textContent = rootStyles.getPropertyValue(token).trim().toUpperCase();
+        chip.style.color = isNeutral ? 'var(--ink)' : (isDark ? '#172733' : '#FFFFFF');
+      });
+    }
+
     themeBtn.addEventListener('click', () => {
       const current = document.documentElement.getAttribute('data-theme');
       const next = current === 'dark' ? 'light' : 'dark';
@@ -1116,7 +1126,9 @@
         themeIcon.textContent = '🌙';
         themeLabel.textContent = '深色主题';
       }
+      syncColorChips();
     });
+    syncColorChips();
 
     // 复制 Token 函数
     function copyToken(token) {
