@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "kind": "html",
+  "title": "design-system/index.html",
+  "entry": "design-system/index.html",
+  "renderer": "html",
+  "status": "complete",
+  "exports": [
+    "html",
+    "pdf",
+    "zip"
+  ],
+  "createdAt": "2026-11-04T03:30:00.000Z",
+  "updatedAt": "2026-11-04T03:30:00.000Z",
+  "metadata": {
+    "name": "MetroHot Visual Standards V1.0",
+    "version": "1.0",
+    "theme": "Platform Signage & Transit Line",
+    "inferred": true,
+    "reconciled": true
+  }
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 88" fill="none" width="100%" height="100%">
+  <!-- MetroHot Full Horizontal Wordmark -->
+  <!-- 左侧图形标志 (64x64 on 12,12) -->
+  <g transform="translate(12, 12)">
+    <rect width="64" height="64" rx="14" fill="#17292F"/>
+    <!-- 次级线路 -->
+    <path d="M 12 25 L 27 25 L 39 37 L 52 37" stroke="#2C4046" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="20" cy="25" r="1.5" fill="#17292F" stroke="#52666C" stroke-width="1"/>
+    <!-- 主干线路 -->
+    <path d="M 12 43 L 26 43 L 38 21 L 52 21" stroke="#55C7C5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 站点 -->
+    <circle cx="19" cy="43" r="2.2" fill="#17292F" stroke="#55C7C5" stroke-width="1.5"/>
+    <circle cx="45" cy="21" r="2.2" fill="#17292F" stroke="#55C7C5" stroke-width="1.5"/>
+    <!-- 核心热点枢纽 -->
+    <circle cx="32" cy="32" r="5" fill="#17292F" stroke="#E27A60" stroke-width="2"/>
+    <circle cx="32" cy="32" r="2" fill="#E27A60"/>
+  </g>
+
+  <!-- 右侧品牌文本 -->
+  <g transform="translate(92, 20)">
+    <!-- 品牌主名 MetroHot -->
+    <text x="0" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Avenir Next', 'DIN Alternate', PingFang SC, sans-serif" font-size="34" font-weight="900" letter-spacing="-0.04em" fill="#17292F">
+      Metro<tspan fill="#007A80">Hot</tspan>
+    </text>
+    <!-- 行业副标 / 导视副标题 -->
+    <text x="2" y="52" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" letter-spacing="0.08em" fill="#64767B">
+      城轨行业动态 · 每日精选与热点
+    </text>
+  </g>
+</svg>
