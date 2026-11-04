@@ -47,20 +47,13 @@
       gap: var(--space-3);
     }
 
-    .brand-logo-svg {
-      width: 28px;
-      height: 28px;
-    }
-
+    /* 纯字标，无任何 Logo 图形 */
     .brand-title {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
       color: var(--ink);
-    }
-
-    .brand-title span {
-      color: var(--accent);
+      line-height: 1;
     }
 
     .brand-badge {
@@ -289,53 +282,73 @@
       line-height: var(--leading-normal);
     }
 
-    /* 02 章节：品牌资产网格 */
-    .assets-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: var(--space-6);
+    /* 02 章节：纯字标排版规格 */
+    .wordmark-showcase {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
     }
 
-    .asset-item {
+    .wordmark-row {
       background: var(--surface-2);
       border: 1px solid var(--line);
       border-radius: var(--radius-lg);
       padding: var(--space-6);
       display: flex;
-      flex-direction: column;
       align-items: center;
-      text-align: center;
+      justify-content: space-between;
     }
 
-    .asset-render-box {
-      width: 140px;
-      height: 140px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: var(--space-4);
-      background: var(--bg);
-      border-radius: var(--radius-md);
-      border: 1px solid var(--line-soft);
-      padding: var(--space-3);
-    }
-
-    .asset-render-box img {
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-    }
-
-    .asset-name {
-      font-size: var(--text-base);
-      font-weight: 700;
+    .wordmark-display-text {
+      font-weight: 900;
+      letter-spacing: -0.03em;
       color: var(--ink);
-      margin-bottom: var(--space-1);
+      line-height: 1;
     }
 
-    .asset-role {
+    .wordmark-label {
       font-size: var(--text-xs);
       color: var(--ink-4);
+      text-align: right;
+    }
+
+    .wordmark-badge-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      background: var(--bg-sunk);
+      border-radius: var(--radius-xs);
+      color: var(--ink-3);
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+
+    .rules-box {
+      margin-top: var(--space-6);
+      background: var(--accent-softer);
+      border: 1px solid var(--accent-soft);
+      border-radius: var(--radius-md);
+      padding: var(--space-4) var(--space-5);
+    }
+
+    .rules-title {
+      font-size: var(--text-sm);
+      font-weight: 700;
+      color: var(--accent-ink);
+      margin-bottom: var(--space-2);
+    }
+
+    .rules-list {
+      list-style: disc;
+      padding-left: var(--space-5);
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+      line-height: var(--leading-normal);
+    }
+
+    .rules-list li {
+      margin-bottom: 4px;
     }
 
     /* 03 章节：色彩矩阵 */
@@ -687,23 +700,16 @@
     @media (max-width: 860px) {
       .sidebar { display: none; }
       .content-area { margin-left: 0; padding: var(--space-4); }
-      .principles-grid, .assets-grid { grid-template-columns: 1fr; }
+      .principles-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
 
-  <!-- 顶部导航栏 -->
+  <!-- 顶部导航栏 (无 Logo，纯字标) -->
   <header class="topbar">
     <div class="brand-wrap">
-      <!-- 官方矢量切片图符 -->
-      <svg class="brand-logo-svg" viewBox="0 0 24 24" fill="none">
-        <path d="M 3 17 L 10 17 L 15 7 L 21 7" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="6" cy="17" r="1.8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.6"/>
-        <circle cx="18" cy="7" r="1.8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.6"/>
-        <circle cx="12.5" cy="12" r="3.2" fill="var(--hot)"/>
-      </svg>
-      <h1 class="brand-title">Metro<span>Hot</span></h1>
+      <span class="brand-title">MetroHot</span>
       <span class="brand-badge">标准 V1.0</span>
     </div>
     <div class="top-actions">
@@ -718,7 +724,7 @@
     <div class="nav-group-title">设计规范章节</div>
     <ul class="nav-list">
       <li class="nav-item"><a href="#ch-01" class="active">01 · 概述与设计主张</a></li>
-      <li class="nav-item"><a href="#ch-02">02 · 品牌标识与资产</a></li>
+      <li class="nav-item"><a href="#ch-02">02 · 品牌字标排版标准</a></li>
       <li class="nav-item"><a href="#ch-03">03 · 色彩系统与令牌</a></li>
       <li class="nav-item"><a href="#ch-04">04 · 排版与字阶标尺</a></li>
       <li class="nav-item"><a href="#ch-05">05 · 空间、圆角与线条</a></li>
@@ -737,7 +743,7 @@
       <div class="section-header">
         <span class="section-num">CHAPTER 01</span>
         <h2 class="section-title">概述与设计主张</h2>
-        <p class="section-desc">“把行业信息流画成一张可阅读的城轨线路图。”借鉴城轨空间中的站台导视与线路图语法，建立专业、克制、清晰的信息辨识体系。</p>
+        <p class="section-desc">“把行业信息流画成一张可阅读的城轨线路图；不需要图形 Logo，品牌识别就是名字自己 —— MetroHot。”</p>
       </div>
 
       <div class="principles-grid">
@@ -750,52 +756,66 @@
           <p>单屏仅保留一个强视觉落点。信号青表示导航与位置，警示橙表示热度与异动，拒绝无目的的彩虹色。</p>
         </div>
         <div class="principle-card">
-          <h4>📐 高密度高清晰</h4>
-          <p>为行业专业读者提供高效浏览吞吐量。依托 4pt 栅格、严格字阶与 1px 发丝线条建立微观层次，杜绝厚重阴影。</p>
+          <h4>🔤 纯字标自立</h4>
+          <p>不需要额外的图形 Logo 或徽标，名字本身就是完整的视觉识别。字重 900、紧凑字距，自成力量。</p>
         </div>
       </div>
     </section>
 
-    <!-- 02 章节：品牌标识与资产 -->
+    <!-- 02 章节：品牌字标排版标准 -->
     <section class="section-card" id="ch-02">
       <div class="section-header">
         <span class="section-num">CHAPTER 02</span>
-        <h2 class="section-title">品牌标识与资产库</h2>
-        <p class="section-desc">MetroHot 标志取自城轨线网最小几何切片：信号青主干线（45°/90°转折）交汇处的警示橙热点车站，象征对城轨核心动态的敏锐聚焦。</p>
+        <h2 class="section-title">品牌字标排版标准 (Wordmark Standard)</h2>
+        <p class="section-desc">MetroHot 不使用任何附加图形 Logo 或前置小圆点，品牌心智完全依托纯字标在比例、字重和排版节奏上的坚实呈现。</p>
       </div>
 
-      <div class="assets-grid">
-        <div class="asset-item">
-          <div class="asset-render-box">
-            <img src="../assets/logo-mark.svg" alt="MetroHot Mark">
+      <div class="wordmark-showcase">
+        <!-- 大号展示级 -->
+        <div class="wordmark-row">
+          <div class="wordmark-display-text" style="font-size: 38px;">MetroHot</div>
+          <div class="wordmark-label">
+            <span class="wordmark-badge-pill">38px / 900 ExtraBold</span>
+            <div>展示级 · 封面 / 刊头 / 关于页</div>
           </div>
-          <div class="asset-name">logo-mark.svg</div>
-          <div class="asset-role">官方纯几何矢量图符（印刷、海报、大屏背景）</div>
         </div>
 
-        <div class="asset-item">
-          <div class="asset-render-box">
-            <img src="../assets/logo-symbol.svg" alt="MetroHot Symbol">
+        <!-- 导航级 -->
+        <div class="wordmark-row">
+          <div class="wordmark-display-text" style="font-size: 24px;">MetroHot</div>
+          <div class="wordmark-label">
+            <span class="wordmark-badge-pill">24px / 900 ExtraBold</span>
+            <div>导航级 · 桌面侧边栏顶部</div>
           </div>
-          <div class="asset-name">logo-symbol.svg</div>
-          <div class="asset-role">标准圆角方块图标（App 图标、Favicon、PWA）</div>
         </div>
 
-        <div class="asset-item">
-          <div class="asset-render-box" style="background:#10181b;">
-            <img src="../assets/logo-dark.svg" alt="MetroHot Dark">
+        <!-- 移动端级 -->
+        <div class="wordmark-row">
+          <div class="wordmark-display-text" style="font-size: 18px;">MetroHot</div>
+          <div class="wordmark-label">
+            <span class="wordmark-badge-pill">18px / 900 ExtraBold</span>
+            <div>移动端 · PhoneBar 居左字标</div>
           </div>
-          <div class="asset-name">logo-dark.svg</div>
-          <div class="asset-role">深色模式专用高光反白标志</div>
         </div>
+      </div>
 
-        <div class="asset-item">
-          <div class="asset-render-box" style="width:100%; height:90px;">
-            <img src="../assets/logo-horizontal.svg" alt="MetroHot Horizontal" style="max-height:64px;">
-          </div>
-          <div class="asset-name">logo-horizontal.svg</div>
-          <div class="asset-role">横向全字标（桌面端导航头条、合作媒体标牌）</div>
-        </div>
+      <div class="rules-box">
+        <div class="rules-title">⚠️ 字标排版铁律 (Rules)</div>
+        <ul class="rules-list">
+          <li><strong>不要图形 Logo</strong>：严禁在名字前后添加任何图标、切片图形或圆点标记；</li>
+          <li><strong>大小写规范</strong>：严格书写为大驼峰 <code>MetroHot</code>（M 与 H 大写，其余小写）；</li>
+          <li><strong>字距收紧</strong>：统一使用 <code>tracking-[-0.03em]</code>，形成紧凑有力的块面质感；</li>
+          <li><strong>色彩纯正</strong>：浅色使用 <code>--ink: #17292F</code>，深色反白使用 <code>--ink: #E6EEEC</code>，严禁把单词拆成两截不同颜色。</li>
+        </ul>
+      </div>
+
+      <div class="code-snippet">
+        <code>&lt;!-- React 纯字标组件调用 --&gt;
+&lt;Wordmark size={24} /&gt;
+
+&lt;!-- HTML / Tailwind 语法 --&gt;
+&lt;span class="font-black leading-none tracking-[-0.03em] text-ink text-[24px]"&gt;MetroHot&lt;/span&gt;</code>
+        <button class="copy-btn" onclick="copySnippet(this)">复制</button>
       </div>
     </section>
 
