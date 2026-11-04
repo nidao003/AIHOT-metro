@@ -6,6 +6,7 @@ import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { createGzip } from "node:zlib";
 import { createRequestListener } from "@react-router/node";
 import type { ServerBuild } from "react-router";
 import { isApiOwned, resolveRedirect } from "@aihot/contracts/http-policy";
@@ -51,8 +52,10 @@ const ssr = createRequestListener({ build: { ...build, routes }, mode: "producti
 
 class BadRequest extends Error {}
 
+const COMPRESSIBLE = new Set([".js", ".css", ".svg", ".json", ".txt", ".map"]);
+
 /** Hashed build assets are immutable; anything else from the client build gets a short cache. */
-async function serveStatic(pathname: string, res: import("node:http").ServerResponse): Promise<boolean> {
+async function serveStatic(req: import("node:http").IncomingMessage, pathname: string, res: import("node:http").ServerResponse): Promise<boolean> {
   if (pathname.includes("..") || pathname.endsWith("/")) return false;
   let decoded: string;
   try {
@@ -65,13 +68,35 @@ async function serveStatic(pathname: string, res: import("node:http").ServerResp
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return false;
   const immutable = pathname.startsWith("/assets/");
-  res.writeHead(200, {
-    "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream",
-    "Content-Length": info.size,
+  const ext = path.extname(file);
+  const acceptEncoding = String(req.headers["accept-encoding"] ?? "");
+  const canGzip = COMPRESSIBLE.has(ext) && /\bgzip\b/i.test(acceptEncoding);
+
+  const headers: Record<string, string | number> = {
+    "Content-Type": TYPES[ext] ?? "application/octet-stream",
     "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
-  });
-  createReadStream(file).pipe(res);
+  };
+  if (COMPRESSIBLE.has(ext)) {
+    headers["Vary"] = "Accept-Encoding";
+  }
+
+  if (req.method === "HEAD") {
+    if (!canGzip) headers["Content-Length"] = info.size;
+    res.writeHead(200, headers);
+    res.end();
+    return true;
+  }
+
+  if (canGzip) {
+    headers["Content-Encoding"] = "gzip";
+    res.writeHead(200, headers);
+    createReadStream(file).pipe(createGzip()).pipe(res);
+  } else {
+    headers["Content-Length"] = info.size;
+    res.writeHead(200, headers);
+    createReadStream(file).pipe(res);
+  }
   return true;
 }
 
@@ -159,7 +184,7 @@ async function handle(req: import("node:http").IncomingMessage, res: import("nod
     return proxyToApi(req, res, { "x-forwarded-for": client, "x-real-ip": client });
   }
 
-  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(pathname, res))) return;
+  if ((req.method === "GET" || req.method === "HEAD") && pathname.includes(".") && (await serveStatic(req, pathname, res))) return;
   pageResponse(req, res);
   return ssr(req, res);
 }

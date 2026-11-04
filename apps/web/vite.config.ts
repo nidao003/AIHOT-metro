@@ -33,12 +33,34 @@ function devEdge(): Plugin {
   };
 }
 
+/**
+ * Strips @property at-rules from emitted CSS.
+ * Tailwind v4 outputs @property declarations that break older WebKit / Safari (< 16.4, such as iOS 15).
+ * The universal selector fallback already initializes these variables safely.
+ */
+function cleanLegacyCss(): Plugin {
+  return {
+    name: "aihot-clean-legacy-css",
+    enforce: "post",
+    generateBundle(_, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type === "asset" && typeof file.source === "string" && file.fileName.endsWith(".css")) {
+          file.source = file.source.replace(/@property\s+--tw-[^{]+\{[^}]*\}/g, "");
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [devEdge(), tailwindcss(), reactRouter()],
+  plugins: [devEdge(), tailwindcss(), cleanLegacyCss(), reactRouter()],
   // The modules' pages import the engine's web code by this name (tsconfig.json paths).
   resolve: { alias: { "@aihot/web/": `${path.resolve(import.meta.dirname, "app")}/` } },
   server: { port: 3000, strictPort: true },
   build: {
+    target: ["es2020", "safari14", "ios14"],
+    cssTarget: ["safari14", "ios14"],
+    emptyOutDir: false,
     rolldownOptions: {
       output: {
         // Keep the framework stable across releases and reused shell code in one browser cache

@@ -1,0 +1,228 @@
+/* ==========================================================================
+   MetroHot Visual Tokens · 站台导视 / 线路图设计系统
+   Version: 1.0 (2026-11)
+   --------------------------------------------------------------------------
+   全站唯一的颜色 / 尺寸 / 字阶 / 间距 / 圆角 / 阴影变量源。
+   组件通过语义化 token 消费，浅色与深色主题只在数值层面解耦，语义结构绝对一致。
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     01 · 布局与视口网格 (Layout & Viewport)
+     宽屏信息流沿屏幕横向延展至 21:9，深度阅读控制舒适视距，手机端保留导航高度与安全凹槽
+     ------------------------------------------------------------------------ */
+  --page-max-wide: max(1200px, calc(270dvh - 236px));
+  --page-max-reading: max(1100px, calc(200dvh - 236px));
+  --sidebar-w: 236px;
+  --bar-h: 48px;
+  --gutter-l: max(16px, env(safe-area-inset-left));
+  --gutter-r: max(16px, env(safe-area-inset-right));
+
+  /* ------------------------------------------------------------------------
+     02 · 空间栅格 (4pt Spacing Scale)
+     严格遵循 4px 工业基数，所有外边距、内边距与间隙均来源于本标尺
+     ------------------------------------------------------------------------ */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ------------------------------------------------------------------------
+     03 · 圆角标尺 (Radius Scale)
+     从导视牌节点(4px)到交互卡片(12px)再到筛选胶囊(full)的严谨递进
+     ------------------------------------------------------------------------ */
+  --radius-xs: 4px;      /* 细微标记、状态点、微标 */
+  --radius-sm: 6px;      /* 输入框、小图标底衬 */
+  --radius-md: 8px;      /* 按钮、下拉框、交互控件 */
+  --radius-lg: 10px;     /* 列表悬停区、中型单元 */
+  --radius-xl: 12px;     /* 资讯卡片、事实分组卡 */
+  --radius-2xl: 16px;    /* 浮层面板、Modal 弹窗 */
+  --radius-full: 9999px; /* 胶囊筛选、分类线路按钮 */
+
+  /* ------------------------------------------------------------------------
+     04 · 字阶与排版 (Typography Scale)
+     系统中文无衬线字族，数字强制等宽 tabular-nums，杜绝花哨字体
+     ------------------------------------------------------------------------ */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-md: 17px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 40px;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.75;
+
+  /* ------------------------------------------------------------------------
+     05 · 动效标尺 (Motion & Transitions)
+     工业导视级交互反馈，克制且平滑，严禁漫长的装饰性缓动
+     ------------------------------------------------------------------------ */
+  --duration-instant: 100ms;
+  --duration-fast: 160ms;
+  --duration-normal: 240ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ------------------------------------------------------------------------
+     06 · 浅色主题色彩 (Light Theme: Platform Porcelain & Signal Teal)
+     站台灰白底衬，车厢纯白卡片，冷墨色字体，信号青作为唯一导航主色
+     ------------------------------------------------------------------------ */
+  color-scheme: light;
+  --bg: #f5f7f6;                  /* 站台灰白：页面底色 */
+  --bg-sunk: #edf1ef;             /* 轨道下沉：输入框、搜索凹槽、静止轨道 */
+  --bg-muted: #e2e9e6;            /* 浅灰弱化：边栏分割、禁用底 */
+  --well: var(--bg-sunk);
+  --surface: #ffffff;             /* 车厢白：资讯卡片、主要操作表面 */
+  --surface-2: #fafcfb;           /* 微次级白：辅助面板、二级卡片 */
+  --raised: #ffffff;              /* 凸起卡片 */
+  --sidebar: #f8faf9;             /* 侧边导航基底 */
+  --daybar: #eaf0ed;              /* 日期筛选条底衬 */
+
+  /* 墨色标尺 (Ink: 蓝绿冷色调无机墨，杜绝纯黑死黑) */
+  --ink: #17292f;                 /* 主标题、高光数字、重点正文 (Contrast ~14.8:1) */
+  --ink-2: #2c4046;               /* 次级标题、核心段落、标签前缀 */
+  --ink-3: #52666c;               /* 摘要正文、次要说明、默认图标 */
+  --ink-4: #64767b;               /* 元信息、时间戳、来源出处、计数字符 */
+
+  /* 线条标尺 (Borders: 1px 发丝细线，以层次感代替描边框) */
+  --line: #dce4e0;                /* 卡片外框、主要分割线 */
+  --line-strong: #c9d5d0;         /* 输入框常态、悬停边线 */
+  --line-soft: #e8eeeb;           /* 卡片内部条目分隔 */
+
+  /* 核心语义与信号色 (Signal Accents) */
+  --accent: #007a80;              /* 信号青：当前位置、线路高亮、核心链接、站台导视 */
+  --accent-ink: #00656b;          /* 信号青深墨：可点击文字悬停 */
+  --accent-soft: rgba(0, 122, 128, 0.09);   /* 信号青浅底：选中项底色、Tab 背景 */
+  --accent-softer: rgba(0, 122, 128, 0.055);/* 信号青极浅底：高亮区域底衬 */
+  --accent-contrast: #ffffff;     /* 信号青底上的文字颜色 */
+
+  --hot: #c4482e;                 /* 警示橙红：行业热点榜、急剧上升、重要预警 */
+  --hot-soft: rgba(196, 72, 46, 0.09); /* 警示橙浅底：热点徽章、异常标签底 */
+
+  --amber: #a97a24;               /* 琥珀精选：精选标记、重要事实、日刊推荐 */
+  --amber-ink: #775315;           /* 琥珀深字：浅底琥珀上的合规对比文字 */
+  --amber-soft: rgba(169, 122, 36, 0.11);
+
+  --ok: #287653;                  /* 正常绿：安全运营、开通就绪、采集通畅 */
+  --ok-ink: #236649;
+  --ok-soft: rgba(40, 118, 83, 0.11);
+
+  --note: #386e72;                /* 注解青：AI 推荐理由、专刊编者注 */
+
+  /* 热点排行专项梯队 (Rank Scale) */
+  --rank-1: #c4482e;              /* Top 1 警示橙红 */
+  --rank-2: #a9642d;              /* Top 2 暖焦褐 */
+  --rank-3: #8d6a25;              /* Top 3 琥珀金 */
+  --rank-rest: #64767b;           /* Top 4+ 导视冷灰 */
+
+  /* 阴影标尺 (Elevation & Shadows) */
+  --shadow-card: 0 1px 2px rgba(23, 41, 47, 0.025);
+  --shadow-card-hover: 0 5px 18px rgba(23, 41, 47, 0.065);
+  --shadow-soft: 0 4px 12px rgba(23, 41, 47, 0.07);
+  --shadow-thumb: 0 1px 2px rgba(23, 41, 47, 0.1), 0 1px 1px rgba(23, 41, 47, 0.04);
+  --shadow-pop: 0 12px 32px rgba(23, 41, 47, 0.14);
+
+  /* 阅读与高亮 */
+  --prose-ink: #263b42;
+  --selection: rgba(0, 122, 128, 0.18);
+
+  /* 代码与结构化语法 */
+  --code-bg: #f2f6f4;
+  --code-keyword: #006d77;
+  --code-string: #2f6f44;
+  --code-number: #8b5e00;
+  --code-title: #6f42c1;
+  --code-variable: #a13d10;
+  --code-meta: #b42348;
+}
+
+@media (min-width: 961px) {
+  :root {
+    --bar-h: 0px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   07 · 深色主题色彩 (Dark Theme: Night Platform & Cyber Teal)
+   蓝绿夜间站台，避免简单反色与刺眼纯白，边界替代阴影
+   -------------------------------------------------------------------------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10181b;                  /* 夜间站台：深青墨色底 */
+  --bg-sunk: #162125;             /* 下沉轨道 */
+  --bg-muted: #202d31;
+  --well: color-mix(in oklab, var(--bg-muted) 60%, transparent);
+  --surface: #182327;             /* 车厢卡片 */
+  --surface-2: #1c292d;
+  --raised: #202d31;
+  --sidebar: #131e22;
+  --daybar: #162125;
+
+  /* 墨色标尺反转 */
+  --ink: #e6eeec;                 /* 高亮文字（微冷，非纯白） */
+  --ink-2: #d0ddda;               /* 次级文字 */
+  --ink-3: #a4b6b3;               /* 摘要段落 */
+  --ink-4: #8da19e;               /* 时间与来源 */
+
+  /* 边线（发光微透） */
+  --line: rgba(224, 239, 234, 0.1);
+  --line-strong: rgba(224, 239, 234, 0.16);
+  --line-soft: rgba(224, 239, 234, 0.07);
+
+  /* 核心语义与信号色（夜间高辨识版） */
+  --accent: #55c7c5;              /* 荧光信号青 */
+  --accent-ink: #79d8d5;
+  --accent-soft: rgba(85, 199, 197, 0.13);
+  --accent-softer: rgba(85, 199, 197, 0.07);
+  --accent-contrast: #08282b;
+
+  --hot: #e27a60;                 /* 亮警示橙 */
+  --hot-soft: rgba(226, 122, 96, 0.13);
+
+  --amber: #d3b26a;               /* 亮琥珀 */
+  --amber-ink: #ddbd79;
+  --amber-soft: rgba(211, 178, 106, 0.13);
+
+  --ok: #65c99b;                  /* 亮正常绿 */
+  --ok-ink: #86d6b1;
+  --ok-soft: rgba(101, 201, 155, 0.13);
+
+  --note: #8fc1ba;
+
+  /* 热点排行 */
+  --rank-1: #e27a60;
+  --rank-2: #d39768;
+  --rank-3: #d3b26a;
+  --rank-rest: #8da19e;
+
+  /* 深色阴影全部消除，由发丝边线接管边界感 */
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45);
+
+  --prose-ink: #d5e1de;
+  --selection: rgba(85, 199, 197, 0.24);
+
+  --code-bg: #0d1518;
+  --code-keyword: #78dce8;
+  --code-string: #a9dc76;
+  --code-number: #ffd866;
+  --code-title: #ab9df2;
+  --code-variable: #fc9867;
+  --code-meta: #ff6188;
+}
