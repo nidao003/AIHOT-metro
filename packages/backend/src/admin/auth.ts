@@ -100,8 +100,14 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
-export function cookie(name: string, value: string, maxAgeSeconds: number, secure: boolean): string {
-  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
+export function cookie(name: string, value: string, maxAgeSeconds: number, secure: boolean, path = "/"): string {
+  return `${name}=${encodeURIComponent(value)}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
+}
+
+/** Development's stand-in identity (DEV_AUTH_ROLE=admin); never in production. */
+export function devPrincipal(): AdminPrincipal | null {
+  if (config.devAdmin && config.environmentName !== "production") return { userId: null, name: config.devAdmin.displayName, csrf: "dev", dev: true };
+  return null;
 }
 
 /** Where to send the browser to sign in; the signed state also carries where to return. */

@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { Suspense } from "react";
 import { SITE } from "@aihot/site";
 import { Await, NavLink, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
@@ -8,8 +7,12 @@ import { NavigationProgress } from "../../components/shell/Chrome";
 import type { AdminMe, AdminNavCounts } from "@aihot/contracts/admin";
 import { Toaster } from "../../features/admin/toast";
 import { adminGet } from "../../lib/admin.server";
-import type { AdminNavEntry } from "../../modules";
-import { webModules } from "../../site-modules";
+interface AdminNavEntry {
+  to: string;
+  label: string;
+  count?: keyof AdminNavCounts;
+  tone?: "accent" | "bad";
+}
 
 export async function loader({ request }: Route.LoaderArgs) {
   const counts = adminGet<AdminNavCounts>(request, "/api/admin/nav-counts").catch((): AdminNavCounts => ({}));
@@ -27,14 +30,12 @@ export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-stor
 
 /** The admin navigation: the modules' own groups first, their content entries after 信源. */
 const nav = (): Array<{ group: string; items: AdminNavEntry[] }> => [
-  ...webModules().flatMap((m) => m.admin?.groups ?? []),
   {
     group: "内容",
     items: [
       { to: "/admin/content", label: "内容诊断" },
       { to: "/admin/analytics", label: "访问统计" },
       { to: "/admin/sources", label: "信源", count: "sources", tone: "bad" },
-      ...webModules().flatMap((m) => m.admin?.content ?? []),
       { to: "/admin/feedback", label: "反馈", count: "feedback", tone: "accent" },
     ],
   },
@@ -68,7 +69,7 @@ function NavItem({ to, label, count, counts, countsKey, tone }: AdminNavEntry & 
     <NavLink to={to} className="group relative block">
       {({ isActive }) => (
         <span className={`relative flex items-center justify-between rounded-control px-3 py-[7px] text-[13.5px] transition-colors ${isActive ? "font-medium text-ink" : "text-ink-3 hover:text-ink"}`}>
-          {isActive && <motion.span layoutId="admin-nav" className="absolute inset-0 rounded-control bg-surface shadow-sm ring-1 ring-line" transition={{ type: "spring", stiffness: 520, damping: 38 }} />}
+          {isActive && <span className="absolute inset-0 rounded-control bg-surface shadow-sm ring-1 ring-line" />}
           <span className="relative">{label}</span>
           <NavCount counts={counts} countsKey={countsKey} name={count} className={`num relative min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 ${tone === "bad" ? "bg-hot text-white" : "bg-accent-soft text-accent"}`} />
         </span>

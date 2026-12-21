@@ -26,7 +26,6 @@ export interface TrackInput {
 }
 
 /** A reader who reloads, or whose SPA route re-renders, should not log a second view. */
-const DEDUPE_WINDOW = "5 minutes";
 const MAX_TEXT = 512;
 
 const clip = (v: string | null | undefined): string | null => {
