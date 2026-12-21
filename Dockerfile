@@ -19,6 +19,10 @@ COPY . .
 RUN npm run build -w @aihot/web && npm prune --omit=dev --no-audit --no-fund
 
 FROM base
+# PDF article bodies: some publishers (MTR press releases) ship the story only as a PDF.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends poppler-utils \
+  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 # The slim image ships no system CA store, so Node verifies against its bundled Mozilla list only.
 # Chinese sites chained to Certum (e.g. www.njmetro.com.cn: leaf → SHECA OV G5 → UCA Global G2 →

@@ -135,7 +135,13 @@ export function matchEntityIds(texts: Array<string | null | undefined>): string[
 /** A translation may rejoin a name (GPT 5.5 → GPT-5.5): the input counts in both spellings. */
 const surfaceVariants = (texts: Array<string | undefined>) => {
   const exact = texts.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
-  return [...exact, ...exact.map((t) => t.replace(/\b(gpt|glm)\s+(?=[o\d])/gi, "$1-"))];
+  // Tender pages often space CJK characters out ("杭州 地 铁"); the name still counts.
+  const compactCjk = (t: string) => t.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/gu, "$1");
+  return [
+    ...exact,
+    ...exact.map(compactCjk),
+    ...exact.map((t) => t.replace(/\b(gpt|glm)\s+(?=[o\d])/gi, "$1-")),
+  ];
 };
 
 function publisherEntityId(url?: string): string | null {
@@ -260,11 +266,33 @@ function answerFirstSummaryLengthOk(summary: string, input: TranslateInput): boo
 
 export const isShortTweetInput = (input: TranslateInput) => input.sourceKind === "x_search" && isShortTweet(input.mainText || input.title);
 
+/** First complete sentences of the input, used when the identity guard drops the model copy. */
+function excerptSummary(input: TranslateInput, maxChars = 160): string {
+  const raw = (input.text || "").trim();
+  if (!raw) return "";
+  const cleaned = cleanArticleTextForLLM(raw).replace(/\s+/gu, " ").trim();
+  if (!cleaned) return "";
+  const sentences = cleaned.match(/[^。！？!?]+[。！？!?]?/gu) ?? [cleaned];
+  let out = "";
+  for (const sentence of sentences) {
+    if ((out + sentence).length > maxChars) break;
+    out += sentence;
+    if (out.length >= 80) break;
+  }
+  return (out || cleaned.slice(0, maxChars)).trim();
+}
+
 /** The length rule (compacted without another call) and the identity guard, for any writing model. */
 export function finalizeCopy(input: TranslateInput, copy: { titleZh: string; summaryZh: string }) {
   let summaryZh = copy.summaryZh;
   if (!isShortTweetInput(input) && summaryZh && !answerFirstSummaryLengthOk(summaryZh, input)) summaryZh = compactAnswerFirstSummary(summaryZh);
-  return enforceIdentity(input, { titleZh: copy.titleZh, summaryZh });
+  const result = enforceIdentity(input, { titleZh: copy.titleZh, summaryZh });
+  // A dropped summary should not sink the article: fall back to the input's own first sentences.
+  if (result.identityGuard.outcome === "fallback" && !result.summaryZh) {
+    const fallback = excerptSummary(input);
+    if (fallback) result.summaryZh = fallback;
+  }
+  return result;
 }
 
 // Title/summary prompts for items the content understanding does not write

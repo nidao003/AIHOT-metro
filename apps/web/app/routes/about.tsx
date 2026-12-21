@@ -55,6 +55,7 @@ const KIND_ORDER: Array<[string, string]> = [
   ["web_list", "网页"],
   ["mp_account", "公众号"],
   ["json_list", "接口"],
+  ["web_search", "搜索"],
 ];
 
 /**

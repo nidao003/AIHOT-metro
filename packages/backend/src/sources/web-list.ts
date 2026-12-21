@@ -346,10 +346,31 @@ async function fromMimoHome(html: string, base: string, source: SourceRow): Prom
   throw new FetchError("mimo_home: no Blog list in the homepage's chunks");
 }
 
+/** A single article page read as its own listing: the address it was fetched from is the one post. */
+async function fromSinglePage(source: SourceRow): Promise<Candidate[]> {
+  const url = String(source.config.url ?? "");
+  if (!url) throw new FetchError("url missing");
+  const c = source.config;
+  const res = requireOk(await fetchListing(url, {
+    headers: { accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", ...languageHeaders(c.acceptLanguage) },
+    timeoutMs: 25_000,
+  }), "single_page");
+  const html = res.text();
+  const document = contentDocument(html);
+  const $ = cheerio.load(html);
+  const title = collapseWhitespace((c.titleSelector ? $(c.titleSelector).first().text() : "")
+    || $('meta[property="og:title"]').attr("content") || $("title").first().text() || "");
+  if (title.length < 5) throw new FetchError("single_page: no title on the page");
+  const offset = articleUtcOffset(c);
+  const date = c.publishedAtSelector ? elementDate($(c.publishedAtSelector).first(), offset) : pagePublicationDate(document, offset);
+  return [{ url: res.url, title, ...date }];
+}
+
 export async function fetchWebList(source: SourceRow): Promise<Candidate[]> {
   // Adapters reading their own JSON endpoints分流 before fetchListingText so their responses
   // are not handed to the HTML parser.
   if (source.config.adapter === "mp_album") return fromMpAlbum(source);
+  if (source.config.adapter === "single_page") return fromSinglePage(source);
   const { text, viaJina, base } = await fetchListingText(source);
   const mode = source.config.adapter === "mimo_home" ? "mimo_home" : source.config.parseMode ?? (viaJina ? "markdown" : "html");
   let out: Candidate[];

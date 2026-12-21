@@ -153,6 +153,13 @@ test('all date-only formats retain the source calendar day and use its offset', 
   }
 });
 
+test('a slash date whose first number cannot be a month is read day-first', () => {
+  assert.equal(parseLooseDate('16/12/2026', '+08:00')?.toISOString(), '2026-12-15T16:00:00.000Z');
+  assert.equal(parseLooseDate('16/12/2026 10:30', '+08:00')?.toISOString(), '2026-12-16T02:30:00.000Z');
+  assert.equal(parseLooseDate('12/16/2026', '+08:00')?.toISOString(), '2026-12-15T16:00:00.000Z', 'a valid month-first date keeps its order');
+  assert.equal(parseLooseDate('31/11/2026'), null, 'neither order is a calendar day');
+});
+
 test('real midnight keeps its precision; date-only and missing source precision never invent it', () => {
   assert.deepEqual(readPublicationDate('2026-10-13T00:00:00-07:00'), { publishedAt: new Date('2026-10-13T07:00:00Z'), publicationTime: '2026-10-13T07:00:00.000Z' });
   assert.equal(describePublicationTime(new Date('2026-10-13T07:00:00Z'), '2026-10-13'), '2026-10-13（原文仅有日期，时刻未知）');

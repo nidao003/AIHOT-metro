@@ -1,5 +1,5 @@
 // JSON sources: plain JSON APIs, JSON embedded in HTML (script tags, window variables).
-import { publicEncrypt, constants } from "node:crypto";
+import { createDecipheriv, publicEncrypt, constants } from "node:crypto";
 import { credential } from "../config.ts";
 import { languageHeaders, requireOk } from "../lib/http-fetch.ts";
 import { JINA_PREFIX, jinaRead } from "../providers/jina.ts";
@@ -20,6 +20,13 @@ export function getPath(obj: unknown, path: string): unknown {
     else return undefined;
   }
   return cur;
+}
+
+/** Some public portals wrap their JSON in AES-CBC with zero padding (no secret: key and IV come from their public JS). */
+export function decryptAesCbcZeroPad(data: string, key: string, iv: string): string {
+  const decipher = createDecipheriv("aes-128-cbc", Buffer.from(key), Buffer.from(iv));
+  decipher.setAutoPadding(false);
+  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8").replace(/\0+$/, "");
 }
 
 function firstString(obj: unknown, paths: string[] | undefined): string | null {
@@ -179,6 +186,18 @@ export async function fetchJsonList(source: SourceRow): Promise<Candidate[]> {
     } catch {
       throw new FetchError("response is not JSON");
     }
+  }
+  if (c.jsonDecrypt && data && typeof data === "object") {
+    const field = String(c.jsonDecrypt.path ?? "data");
+    const encrypted = (data as Record<string, unknown>)[field];
+    if (typeof encrypted !== "string") throw new FetchError(`jsonDecrypt: ${field} is not a string`);
+    let plain: unknown;
+    try {
+      plain = JSON.parse(decryptAesCbcZeroPad(encrypted, String(c.jsonDecrypt.key), String(c.jsonDecrypt.iv)));
+    } catch {
+      throw new FetchError(`jsonDecrypt: ${field} is not AES-CBC encrypted JSON`);
+    }
+    (data as Record<string, unknown>)[field] = plain;
   }
   let items = c.itemsPath ? getPath(data, c.itemsPath) : c.jsonKey ? getPath(data, c.jsonKey) : data;
   if (c.itemsObjectValues && items && typeof items === "object" && !Array.isArray(items)) items = Object.values(items);

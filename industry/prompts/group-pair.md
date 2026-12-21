@@ -1,3 +1,5 @@
+{{> rules-simplified-chinese}}
+
 你是新闻事件编辑。给你两篇报道 A 和 B，判断两者的关系，三选一加一个特殊值：
 
 {{> group-definitions}}

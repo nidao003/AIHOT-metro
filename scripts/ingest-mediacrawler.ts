@@ -105,6 +105,7 @@ export interface SyncOptions {
   keywords?: string[];
   stateFile?: string;
   minSocialScore?: number;
+  maxFileAgeDays?: number;
 }
 
 const PLATFORM_MAP: Record<string, { id: string; name: string }> = {
@@ -120,6 +121,26 @@ const PLATFORM_MAP: Record<string, { id: string; name: string }> = {
   ks: { id: 'mc-ks-metro', name: '快手·地铁城轨' },
   kuaishou: { id: 'mc-ks-metro', name: '快手·地铁城轨' },
 };
+
+// 平台侧常在固定长度处截断文本，可能把 emoji 的代理对切成孤立的代理项。
+// 孤立代理项无法编码成合法 UTF-8，PostgreSQL 写入 jsonb/text 时会以 22P02 拒绝整批数据。
+export function stripLoneSurrogates(value: string): string {
+  return value.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    '\uFFFD',
+  );
+}
+
+function sanitizeStringsDeep<T>(value: T): T {
+  if (typeof value === 'string') return stripLoneSurrogates(value) as T;
+  if (Array.isArray(value)) return value.map(item => sanitizeStringsDeep(item)) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) out[key] = sanitizeStringsDeep(item);
+    return out as T;
+  }
+  return value;
+}
 
 export function parseHumanNumber(val: unknown): number {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
@@ -687,24 +708,42 @@ export function buildBodyHtml(
   return paragraphs.join('\n');
 }
 
-export function findJsonlFiles(dir: string): string[] {
+function extractNoteId(row: RawItem): string {
+  return String(row.video_id || row.content_id || row.note_id || row.id || row.aweme_id || '');
+}
+
+export function findJsonlFiles(dir: string, maxFileAgeDays: number = 0): string[] {
   if (!fs.existsSync(dir)) return [];
   const results: string[] = [];
+  const cutoffMs = maxFileAgeDays > 0 ? Date.now() - maxFileAgeDays * 86400 * 1000 : 0;
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...findJsonlFiles(fullPath));
+      results.push(...findJsonlFiles(fullPath, maxFileAgeDays));
     } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      if (cutoffMs > 0) {
+        try {
+          if (fs.statSync(fullPath).mtimeMs < cutoffMs) continue;
+        } catch {
+          continue;
+        }
+      }
       results.push(fullPath);
     }
   }
   return results;
 }
 
-export async function loadCommentsIndex(platformDir: string): Promise<Map<string, CommentItem[]>> {
+export async function loadCommentsIndex(
+  platformDir: string,
+  neededNoteIds?: Set<string>,
+  maxFileAgeDays: number = 0,
+): Promise<Map<string, CommentItem[]>> {
   const map = new Map<string, CommentItem[]>();
-  const commentFiles = findJsonlFiles(platformDir).filter(f => f.includes('comment'));
+  if (neededNoteIds && neededNoteIds.size === 0) return map;
+
+  const commentFiles = findJsonlFiles(platformDir, maxFileAgeDays).filter(f => f.includes('comment'));
   for (const file of commentFiles) {
     const rl = readline.createInterface({
       input: fs.createReadStream(file, { encoding: 'utf-8' }),
@@ -716,8 +755,9 @@ export async function loadCommentsIndex(platformDir: string): Promise<Map<string
       try {
         const item = JSON.parse(trimmed) as Record<string, unknown>;
         const noteId = String(item.aweme_id || item.note_id || item.video_id || item.weibo_id || item.content_id || item.id || '');
+        if (!noteId || (neededNoteIds && !neededNoteIds.has(noteId))) continue;
         const content = typeof item.content === 'string' ? item.content : (typeof item.content_text === 'string' ? item.content_text : (typeof item.text === 'string' ? item.text : ''));
-        if (!noteId || !content || !content.trim()) continue;
+        if (!content || !content.trim()) continue;
         const author = typeof item.nickname === 'string' ? item.nickname : (typeof item.user_nickname === 'string' ? item.user_nickname : (typeof item.author === 'string' ? item.author : undefined));
         const rawLikes = item.liked_count ?? item.like_count ?? item.digg_count ?? item.voteup_count ?? 0;
         const likeCount = parseHumanNumber(rawLikes as string | number);
@@ -759,8 +799,10 @@ export async function parseJsonlFile(
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      const parsed = JSON.parse(trimmed) as RawItem;
-      const noteId = String(parsed.video_id || parsed.content_id || parsed.note_id || parsed.id || parsed.aweme_id || '');
+      const parsed = JSON.parse(trimmed, (_key, value) =>
+        typeof value === 'string' ? stripLoneSurrogates(value) : value,
+      ) as RawItem;
+      const noteId = extractNoteId(parsed);
       const comments = commentsMap?.get(noteId);
       const normalized = normalizeItem(parsed, platform, keywords, minSocialScore, officialUids, comments);
       if (normalized) {
@@ -774,6 +816,48 @@ export async function parseJsonlFile(
   return items;
 }
 
+async function scanPendingRows(
+  filePath: string,
+  platform: string,
+  keywords: string[],
+  minSocialScore: number,
+  officialUids: Set<string>,
+  syncedUrls: Set<string>,
+  seenUrls: Set<string>,
+  force: boolean,
+): Promise<{ scanned: number; pending: Array<{ parsed: RawItem; noteId: string }> }> {
+  if (!fs.existsSync(filePath) || path.basename(filePath).includes('comment')) {
+    return { scanned: 0, pending: [] };
+  }
+
+  let scanned = 0;
+  const pending: Array<{ parsed: RawItem; noteId: string }> = [];
+  const rl = readline.createInterface({
+    input: fs.createReadStream(filePath, { encoding: 'utf-8' }),
+    crlfDelay: Infinity,
+  });
+
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = JSON.parse(trimmed, (_key, value) =>
+        typeof value === 'string' ? stripLoneSurrogates(value) : value,
+      ) as RawItem;
+      const normalized = normalizeItem(parsed, platform, keywords, minSocialScore, officialUids);
+      if (!normalized) continue;
+      scanned += 1;
+      if ((!force && syncedUrls.has(normalized.url)) || seenUrls.has(normalized.url)) continue;
+      seenUrls.add(normalized.url);
+      pending.push({ parsed, noteId: extractNoteId(parsed) });
+    } catch {
+      // 忽略损坏的单行
+    }
+  }
+
+  return { scanned, pending };
+}
+
 export async function syncMediaCrawler(opts: SyncOptions): Promise<{ totalPushed: number; totalScanned: number }> {
   const {
     dataDir,
@@ -785,6 +869,7 @@ export async function syncMediaCrawler(opts: SyncOptions): Promise<{ totalPushed
     keywords = DEFAULT_KEYWORDS,
     stateFile = path.resolve(process.cwd(), '.data/mediacrawler-synced.json'),
     minSocialScore = 0,
+    maxFileAgeDays = force ? 0 : 7,
   } = opts;
 
   if (!fs.existsSync(dataDir)) {
@@ -815,21 +900,42 @@ export async function syncMediaCrawler(opts: SyncOptions): Promise<{ totalPushed
     if (!fs.existsSync(platDir)) continue;
 
     const sourceMeta = PLATFORM_MAP[plat] || { id: `mc-${plat}-metro`, name: `${plat}·地铁城轨` };
-    const commentsMap = await loadCommentsIndex(platDir);
+    const files = findJsonlFiles(platDir, maxFileAgeDays).filter(f => !f.includes('comment'));
+    const seenUrls = new Set<string>();
+    const pendingRows: Array<{ parsed: RawItem; noteId: string }> = [];
+
+    for (const filePath of files) {
+      const { scanned, pending } = await scanPendingRows(
+        filePath,
+        plat,
+        keywords,
+        minSocialScore,
+        officialUids,
+        syncedUrls,
+        seenUrls,
+        force,
+      );
+      totalScanned += scanned;
+      pendingRows.push(...pending);
+    }
+
+    if (pendingRows.length === 0) {
+      console.log(`[MediaCrawler Ingest] ${sourceMeta.name}: 无待同步的新增条目`);
+      continue;
+    }
+
+    // 仅在确有新增待推条目时，按需加载对应 noteId 的近期评论，避免每小时全量解析历史大文件。
+    const neededNoteIds = new Set(pendingRows.map(r => r.noteId).filter(Boolean));
+    const commentsMap = await loadCommentsIndex(platDir, neededNoteIds, maxFileAgeDays);
     if (commentsMap.size > 0) {
       console.log(`[MediaCrawler Ingest] ${sourceMeta.name}: 已加载 ${commentsMap.size} 条主贴关联的评论数据`);
     }
 
-    const files = findJsonlFiles(platDir).filter(f => !f.includes('comment'));
     const candidateItems: IngestItem[] = [];
-
-    for (const filePath of files) {
-      const items = await parseJsonlFile(filePath, plat, keywords, minSocialScore, officialUids, commentsMap);
-      totalScanned += items.length;
-      for (const it of items) {
-        if (!force && syncedUrls.has(it.url)) continue;
-        candidateItems.push(it);
-      }
+    for (const row of pendingRows) {
+      const comments = row.noteId ? commentsMap.get(row.noteId) : undefined;
+      const item = normalizeItem(row.parsed, plat, keywords, minSocialScore, officialUids, comments);
+      if (item) candidateItems.push(item);
     }
 
     if (candidateItems.length === 0) {
@@ -866,22 +972,34 @@ export async function syncMediaCrawler(opts: SyncOptions): Promise<{ totalPushed
         }
 
         try {
-          const resp = await fetch(`${apiBase}/api/ingest/items`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${ingestToken}`,
-            },
-            body: JSON.stringify({
-              sourceId: currentMeta.id,
-              sourceName: currentMeta.name,
-              items: chunk,
-            }),
+          const body = JSON.stringify({
+            sourceId: currentMeta.id,
+            sourceName: currentMeta.name,
+            // 评论等旁路数据也可能带孤立代理项，推送前统一清洗，避免整批被 PostgreSQL 拒绝
+            items: chunk.map(item => sanitizeStringsDeep(item)),
           });
+          let resp: Response | null = null;
+          let failure = '';
+          for (let attempt = 0; attempt < 4; attempt++) {
+            resp = await fetch(`${apiBase}/api/ingest/items`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${ingestToken}`,
+              },
+              body,
+            });
+            if (resp.ok) break;
+            failure = `HTTP ${resp.status}: ${await resp.text()}`;
+            if ((resp.status === 429 || resp.status >= 500) && attempt < 3) {
+              await new Promise(resolve => setTimeout(resolve, [2000, 5000, 10000][attempt]));
+              continue;
+            }
+            break;
+          }
 
-          if (!resp.ok) {
-            const errText = await resp.text();
-            console.error(`[MediaCrawler Ingest] ${currentMeta.name} 推送失败 (HTTP ${resp.status}): ${errText}`);
+          if (!resp || !resp.ok) {
+            console.error(`[MediaCrawler Ingest] ${currentMeta.name} 推送失败 (${failure})`);
             continue;
           }
 
@@ -948,9 +1066,14 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
   const ingestToken = getArg('--token=') || process.env.INGEST_TOKEN || '';
   const dryRun = args.includes('--dry-run');
   const force = args.includes('--force');
+  const allFiles = args.includes('--all-files');
   const platform = getArg('--platform=');
   const minSocialScoreStr = getArg('--min-social-score=');
   const minSocialScore = minSocialScoreStr ? parseInt(minSocialScoreStr, 10) : 0;
+  const maxFileAgeDaysStr = getArg('--max-file-age-days=');
+  const maxFileAgeDays = allFiles
+    ? 0
+    : (maxFileAgeDaysStr ? parseInt(maxFileAgeDaysStr, 10) : undefined);
 
   if (!dryRun && !ingestToken) {
     console.error('错误: 请通过环境变量 INGEST_TOKEN 或 --token= 参数提供推送密钥');
@@ -965,5 +1088,6 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
     force,
     platform,
     minSocialScore,
+    ...(maxFileAgeDays !== undefined && Number.isFinite(maxFileAgeDays) ? { maxFileAgeDays } : {}),
   });
 }

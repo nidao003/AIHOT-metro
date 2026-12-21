@@ -82,6 +82,12 @@ const albumPage2 = {
     article_list: Array.from({ length: 5 }, (_, i) => albumArticle(290 - i, `合集文章 ${11 + i}`, albumEpoch - (10 + i) * 86400)),
   },
 };
+// A WeChat article page read as its own listing: the markup carries the title, the byline and the body.
+const singlePageHtml = `<html><head><title>喜茶这广告，怀疑是小学生干的</title>` +
+  `<meta property="og:title" content="喜茶这广告，怀疑是小学生干的"></head><body>` +
+  `<h1 id="activity-name">喜茶这广告，怀疑是小学生干的</h1>` +
+  `<div id="publish_time" datetime="2026-12-03T08:00:00+08:00">2026年12月3日 08:00</div>` +
+  `<div id="js_content"><p>${"这家奶茶店的地铁广告把配料写成了小学生的口气。".repeat(20)}</p></div></body></html>`;
 const albumRequests: string[] = [];
 let albumMode: "ok" | "html" | "struct" | "empty" = "ok";
 const languages: Array<{ path: string; language: string | undefined }> = [];
@@ -104,6 +110,10 @@ const server = http.createServer((req, res) => {
       : begin ? albumPage2 : albumPage1;
     res.writeHead(200, { "content-type": "application/json" });
     return res.end(JSON.stringify(body));
+  }
+  if (new URL(path, "http://localhost").pathname === "/single/article") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    return res.end(singlePageHtml);
   }
   const found = Object.hasOwn(pages, path);
   res.writeHead(found ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
@@ -380,4 +390,13 @@ test("mp_album 合集按 __biz 和 album_id 判重，与跟踪参数无关", () 
   assert.equal(mpAlbumIdentity({ adapter: "mp_album", url: "https://mp.weixin.qq.com/mp/appmsgalbum?__biz=BIZ&album_id=A2" }), "mp-album:BIZ:A2");
   assert.equal(mpAlbumIdentity({ url: "https://mp.weixin.qq.com/mp/appmsgalbum?__biz=BIZ&album_id=A1" }), null, "without the adapter it is a plain web_list");
   assert.equal(mpAlbumIdentity({ adapter: "mp_album", url: "https://mp.weixin.qq.com/mp/appmsgalbum?album_id=A1" }), null, "__biz is required");
+});
+
+test("a single article page is its own listing, and list-only settings are refused", async () => {
+  const out = await fetchWebList(source({ url: `${site}/single/article`, adapter: "single_page", titleSelector: "#activity-name", publishedAtSelector: "#publish_time", publishedAtUtcOffset: "+08:00" }));
+  assert.equal(out.length, 1);
+  assert.equal(out[0]!.url, `${site}/single/article`);
+  assert.equal(out[0]!.title, "喜茶这广告，怀疑是小学生干的");
+  assert.equal(out[0]!.publishedAt?.toISOString(), "2026-12-03T00:00:00.000Z", "the byline carries the source offset");
+  assert.deepEqual(unsupportedConfig("web_list", { url: "https://example.org/a", adapter: "single_page", parseMode: "html", itemSelector: "a" }), ["parseMode", "itemSelector"]);
 });

@@ -56,6 +56,13 @@ export function parseLooseDate(value: string | null | undefined, utcOffset = "+0
   const yearFirst = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:(?:T|\s*)(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(v);
   const monthFirst = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})(?:(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(v);
   const numeric = yearFirst ?? monthFirst?.map((part, i, match) => i === 1 ? match[3]! : i === 2 ? match[1]! : i === 3 ? match[2]! : part);
+  // Slash dates are month-first in the markets we usually read, but a day past 12 (the MTR
+  // press list prints "16/12/2026") makes that order impossible. Read those day-first instead.
+  if (!yearFirst && numeric && !calendarDay(numeric[1]!, numeric[2]!, numeric[3]!) && calendarDay(numeric[1]!, numeric[3]!, numeric[2]!)) {
+    const day = numeric[2]!;
+    numeric[2] = numeric[3]!;
+    numeric[3] = day;
+  }
   if (numeric && !calendarDay(numeric[1]!, numeric[2]!, numeric[3]!)) return null;
   const english = /\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?[,]?\s+(\d{4})\b/i.exec(v)
     ?? /\b(\d{1,2})\s+([a-z]{3,9})\.?[,]?\s+(\d{2}|\d{4})\b/i.exec(v)?.map((part, i, match) => i === 1 ? match[2]! : i === 2 ? match[1]! : part);

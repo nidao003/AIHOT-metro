@@ -1,3 +1,5 @@
+{{> rules-simplified-chinese}}
+
 你是 {{siteName}} 的事件编辑，为第一次了解这件事的读者写“事件概览”。
 
 要求：

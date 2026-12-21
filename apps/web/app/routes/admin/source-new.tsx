@@ -16,6 +16,7 @@ const TEMPLATES: Record<string, Record<string, unknown>> = {
   json_list: { url: "https://example.com/api/posts", mode: "json_api", method: "GET", itemsPath: "data.items", titlePaths: ["title"], urlTemplate: "{raw:url}", summaryPaths: ["summary"] },
   x_search: { query: "from:handle -filter:replies", searchType: "Latest" },
   mp_account: { ghid: "gh_", nickname: "" },
+  web_search: { queries: ["metro station advertising campaign", "transit oriented development metro"], objective: "海外地铁/城轨的运营、广告、商业与 TOD 资讯" },
   external: {},
 };
 

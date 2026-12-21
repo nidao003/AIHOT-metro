@@ -16,12 +16,13 @@ import { onlyXArticleLink, xArticleText } from "../sources/x.ts";
 import { sanitizeBody, trimTrailingChrome } from "./sanitize.ts";
 import { contentHash, fillPublicationTime, reviseMaterial, updatePresentation, type MediaItem } from "./materials.ts";
 import { markdownBody } from "./markdown.ts";
+import { extractPdfText, isPdfResponse } from "./pdf.ts";
 
 export interface ExtractedBody {
   html: string;
   text: string;
   images: Array<{ kind: "image"; url: string; width: number | null; height: number | null }>;
-  via: "readability" | "jina";
+  via: "readability" | "jina" | "pdf";
   /** The page's publication metadata; neither modification time nor dates mentioned in its prose. */
   publishedAt?: Date | null;
   publicationTime?: string | null;
@@ -449,6 +450,10 @@ export async function extractFromUrl(url: string, subject: string, rules: PageRu
     if (isVideoPageUrl(res.url)) return null;
     if (isSignInRedirect(url, res.url)) return null;
     const type = res.headers.get("content-type") ?? "";
+    if (res.status === 200 && isPdfResponse(type, res.url)) {
+      const got = await extractPdfText(res.body);
+      if (got) return { ...got, images: [], via: "pdf" };
+    }
     if (res.status === 200 && /html/.test(type)) {
       const got = readable(res.text(), res.url, rules);
       if (got) return got;

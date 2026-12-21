@@ -11,6 +11,8 @@ import {
   isOfficialAccount,
   evaluateSocialImpact,
   isRoutineNoise,
+  stripLoneSurrogates,
+  syncMediaCrawler,
   type SocialImpact,
 } from '../scripts/ingest-mediacrawler.ts';
 
@@ -241,4 +243,101 @@ test('normalizeItem associates comments and formats public feedback section in b
   assert.match(normalized.bodyText as string, /【热门讨论】/);
   assert.equal(Array.isArray(normalized.raw.comments), true);
   assert.equal((normalized.raw.comments as any[]).length, 3);
+});
+
+test('parseJsonlFile replaces lone surrogate escapes that PostgreSQL rejects', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-ingest-'));
+  const file = path.join(dir, 'creator_contents_test.jsonl');
+  // 平台截断文本时可能留下孤立代理项；这里用 JSON 转义写回原始数据
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'wb_1',
+      title: '地铁2号线\uD83D',
+      desc: '地铁2号线机电专业防寒整备',
+      time: 1729833600,
+      nickname: '神铁天津2号线',
+    }) + '\n',
+    'utf-8',
+  );
+
+  const items = await parseJsonlFile(file, 'wb', TEST_KEYWORDS, 0);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, '地铁2号线\uFFFD');
+  assert.doesNotMatch(JSON.stringify(items[0]), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
+test('stripLoneSurrogates replaces unpaired UTF-16 surrogates', () => {
+  assert.equal(stripLoneSurrogates('地铁\uD83D'), '地铁\uFFFD');
+  assert.equal(stripLoneSurrogates('地铁\uD83D\uDE83号线'), '地铁\uD83D\uDE83号线');
+  assert.equal(stripLoneSurrogates('\uDE83x'), '\uFFFDx');
+});
+
+test('syncMediaCrawler deduplicates repeated URLs, skips stale files, and loads comments on demand', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-sync-opt-'));
+  const wbDir = path.join(tmpDir, 'wb', 'jsonl');
+  fs.mkdirSync(wbDir, { recursive: true });
+
+  const recentFile = path.join(wbDir, 'creator_contents_recent.jsonl');
+  const staleFile = path.join(wbDir, 'creator_contents_stale.jsonl');
+  const commentFile = path.join(wbDir, 'creator_comments_recent.jsonl');
+
+  const rowA = JSON.stringify({
+    note_id: 'wb_a',
+    title: '北京地铁新线试运行',
+    desc: '北京地铁新线开展空载试运行',
+    time: 1729833600,
+    nickname: '京港地铁',
+    note_url: 'https://m.weibo.cn/detail/wb_a',
+  });
+  const rowStale = JSON.stringify({
+    note_id: 'wb_stale',
+    title: '旧闻地铁车站商业',
+    desc: '很久以前的旧闻记录',
+    time: 1729833600,
+    nickname: '京港地铁',
+    note_url: 'https://m.weibo.cn/detail/wb_stale',
+  });
+  // 同一条微博在循环事故文件中可能重复出现多次
+  fs.writeFileSync(recentFile, [rowA, rowA, rowA].join('\n') + '\n', 'utf-8');
+  fs.writeFileSync(staleFile, rowStale + '\n', 'utf-8');
+  fs.writeFileSync(
+    commentFile,
+    JSON.stringify({ weibo_id: 'wb_a', content: '期待早日开通', nickname: '乘客甲', like_count: 10 }) + '\n',
+    'utf-8',
+  );
+
+  // 将 staleFile 的 mtime 设为 14 天前
+  const oldTime = new Date(Date.now() - 14 * 86400 * 1000);
+  fs.utimesSync(staleFile, oldTime, oldTime);
+
+  try {
+    const res = await syncMediaCrawler({
+      dataDir: tmpDir,
+      apiBase: 'http://127.0.0.1:1',
+      ingestToken: 'test-token',
+      dryRun: true,
+      platform: 'wb',
+      keywords: TEST_KEYWORDS,
+      maxFileAgeDays: 7,
+      stateFile: path.join(tmpDir, 'synced.json'),
+    });
+    assert.equal(res.totalScanned, 3);
+    assert.equal(res.totalPushed, 1);
+
+    // maxFileAgeDays=0 时应扫描全部历史文件
+    const resAll = await syncMediaCrawler({
+      dataDir: tmpDir,
+      apiBase: 'http://127.0.0.1:1',
+      ingestToken: 'test-token',
+      dryRun: true,
+      platform: 'wb',
+      keywords: TEST_KEYWORDS,
+      maxFileAgeDays: 0,
+      stateFile: path.join(tmpDir, 'synced.json'),
+    });
+    assert.equal(resAll.totalPushed, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

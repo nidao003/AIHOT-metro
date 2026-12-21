@@ -12,6 +12,7 @@ import { republishKey, requestRepublish } from "../jobs/publication.ts";
 import { normalizeUrl } from "../lib/url.ts";
 import { serverModules } from "../modules.ts";
 import { fetchJsonList } from "../sources/json-list.ts";
+import { fetchWebSearch } from "../sources/web-search.ts";
 import { fetchRss } from "../sources/rss.ts";
 import { assertSupportedConfig, UnsupportedConfig } from "../sources/config-keys.ts";
 import { enrichDetails, listingEntries, storedDetails } from "../sources/collect.ts";
@@ -92,6 +93,7 @@ export async function previewSource(draft: Pick<SourceRow, "id" | "kind" | "conf
   if (source.kind === "rss") found = (await fetchRss(source, { force: true })).candidates;
   else if (source.kind === "web_list") found = await fetchWebList(source);
   else if (source.kind === "json_list") found = await fetchJsonList(source);
+  else if (source.kind === "web_search") found = (await fetchWebSearch(source)).candidates;
   else if (source.kind === "x_search") found = (await fetchXSearch(source)).candidates;
   else throw new Error(`preview is not available for ${source.kind} sources`);
   // The listing and its detail pages as collection reads them, within the fixed publication boundary;
@@ -205,6 +207,11 @@ const PUBLICATION_FIELDS: string[] = ["kind", "participation_mode", "site_fullte
 
 /** Replacing a working collector requires the fields its replacement needs to produce articles. */
 function assertReplacementConfig(kind: string, config: Record<string, unknown>): void {
+  if (kind === "web_search") {
+    const queries = Array.isArray(config.queries) ? config.queries : config.query !== undefined ? [config.query] : [];
+    if (queries.length === 0 || !queries.every((q) => typeof q === "string" && q.trim())) throw new UnsupportedConfig("搜索信源须提供 queries");
+    return;
+  }
   const address = kind === "rss" ? config.feedUrl : config.url;
   try {
     const url = new URL(String(address ?? ""));
@@ -217,13 +224,14 @@ const CreateSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{2,79}$/),
     name: z.string().min(1).max(200),
-    kind: z.enum(["rss", "web_list", "json_list", "x_search", "mp_account", "external"]),
+    kind: z.enum(["rss", "web_list", "json_list", "x_search", "web_search", "mp_account", "external"]),
     config: z.record(z.string(), z.unknown()),
     tier: z.enum(["T1", "T1_5", "T2", "EXCLUDE_MP"]).default("T2"),
     participation_mode: z.enum(["editorial", "hot_signal", "isolated"]).default("editorial"),
     interval_minutes: z.number().int().min(1).max(1440).default(30),
     first_party: z.boolean().default(false),
     tags: z.array(z.string()).default([]),
+    enabled: z.boolean().default(false),
     site_fulltext: z.boolean().default(SOURCE_DEFAULTS.siteFulltext),
     syndicate_fulltext: z.boolean().default(false),
   })
@@ -235,6 +243,11 @@ export function sourceIdentity(kind: string, config: Record<string, unknown>): s
   if (kind === "x_search") {
     const handle = xHandle(config);
     return handle ? `x:${handle.toLowerCase()}` : null;
+  }
+  if (kind === "web_search") {
+    const queries = (Array.isArray(config.queries) ? config.queries : config.query !== undefined ? [config.query] : [])
+      .map((q) => String(q).trim().toLowerCase()).filter(Boolean).sort();
+    return queries.length ? `search:${queries.join("|")}` : null;
   }
   // A WeChat account is one account whichever id names it.
   if (kind === "mp_account") {
@@ -267,8 +280,8 @@ export async function createSource(input: unknown, actor: string): Promise<Befor
     const dup = await findDuplicateSource(s.kind, s.config, undefined, tx);
     if (dup) return { created: false as const, duplicate: dup };
     const [row] = await tx<BeforeJson<AdminSource>[]>`
-    INSERT INTO sources (id, name, kind, config, tier, participation_mode, interval_minutes, first_party, tags, site_fulltext, syndicate_fulltext, next_fetch_at)
-    VALUES (${s.id}, ${s.name}, ${s.kind}, ${tx.json(s.config as never)}, ${s.tier}, ${s.participation_mode}, ${s.interval_minutes}, ${s.first_party}, ${s.tags},
+    INSERT INTO sources (id, name, kind, config, tier, participation_mode, interval_minutes, first_party, tags, enabled, site_fulltext, syndicate_fulltext, next_fetch_at)
+    VALUES (${s.id}, ${s.name}, ${s.kind}, ${tx.json(s.config as never)}, ${s.tier}, ${s.participation_mode}, ${s.interval_minutes}, ${s.first_party}, ${s.tags}, ${s.enabled},
             ${s.site_fulltext}, ${s.syndicate_fulltext}, now())
     ON CONFLICT (id) DO NOTHING RETURNING *`;
     if (!row) throw new Conflict(`信源 ID ${s.id} 已存在`);

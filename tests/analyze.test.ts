@@ -236,6 +236,11 @@ test("guards: a company the input does not name is not written in; long summarie
   // The identity lexicon: a Chinese rendering of a company the input names in English is no invention.
   const shmetro = { title: "Shanghai Shentong Metro ships milestone", text: "申通地铁公布新线路初期运营时刻表。", sourceKind: "rss" };
   assert.equal(enforceIdentity(shmetro, { titleZh: "申通地铁开通初期运营", summaryZh: "申通地铁公布新线路时刻表。" }).identityGuard.outcome, "pass");
+  // Japanese kanji company names name the same company as the simplified-Chinese rendering.
+  const jrEast = { title: "JR東日本、新駅舎を公開", text: "JR東日本は新駅舎を公開した。", sourceKind: "rss" };
+  assert.equal(enforceIdentity(jrEast, { titleZh: "JR东日本启用新站舍", summaryZh: "JR东日本公布新站舍。" }).identityGuard.outcome, "pass");
+  const tokyu = { title: "東急株式会社と東京地下鉄株式会社が渋谷の連絡デッキを緑化", text: "東急株式会社と東京地下鉄株式会社は渋谷駅周辺の連絡デッキを緑化する。", sourceKind: "rss" };
+  assert.equal(enforceIdentity(tokyu, { titleZh: "东急与东京地铁在涩谷联络通道实施绿化", summaryZh: "东急株式会社与东京地下铁株式会社入选东京都事业。" }).identityGuard.outcome, "pass");
   const long = "第一句交代了谁做了什么以及关键结果，这一句本身已经足够说明核心事件的来龙去脉。".repeat(3) + "第二句补充数字。".repeat(20);
   assert.ok(compactAnswerFirstSummary(long).length <= 190);
   // A short first sentence and a long second one: the card once ended "…可连接 Google Ads 和 Meta 账号在 Google。".

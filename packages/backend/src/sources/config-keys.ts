@@ -17,10 +17,11 @@ const KEYS: Record<SourceRow["kind"], string[]> = {
   json_list: [
     ...COLLECTED, "url", "mode", "method", "headers", "bodyJson", "bodyForm", "sign", "jsonKey", "windowVar", "itemsPath", "itemsObjectValues",
     "titlePaths", "summaryPaths", "summaryIsBody", "authorPaths", "publishedAtPath", "publishedAtUnit", "publishedAtUtcOffset", "externalIdPath",
-    "urlTemplate", "urlTemplateFallback", "rawDropKeys", "requireBoolean", "minNumeric",
+    "urlTemplate", "urlTemplateFallback", "rawDropKeys", "requireBoolean", "minNumeric", "jsonDecrypt",
   ],
   // X accounts are mostly read in shards, which apply only these.
   x_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "searchType"],
+  web_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "queries", "objective", "mode", "maxCharsTotal", "acceptLanguage"],
   mp_account: [...PUBLISHER, "wxid", "ghid", "nickname"],
   external: [...PUBLISHER],
 };
@@ -32,6 +33,7 @@ const NESTED: Record<string, string[]> = {
   itemUrlPrefixRewrite: ["from", "to"],
   requireBoolean: ["path", "equals"],
   minNumeric: ["path", "min"],
+  jsonDecrypt: ["path", "key", "iv"],
   detail: [
     "maxFetches", "publishedAtSelector", "publishedAtRegex", "publishedAtUtcOffset", "publishedAtAuthoritative", "upgradeDatePrecision",
     "titleSelector", "titleRegex", "titleAuthoritative", "summarySelector", "preserve",
@@ -48,7 +50,7 @@ const preserveRules = (value: unknown) => Array.isArray(value) && value.every((r
 
 const VALUES: Record<string, string[]> = {
   publisherRole: ["organization", "person"],
-  adapter: ["mimo_home", "mp_album"],
+  adapter: ["mimo_home", "mp_album", "single_page"],
   parseMode: ["html", "markdown", "docusaurus_changelog", "intercom_changelog"],
 };
 
@@ -66,6 +68,9 @@ function utcInstant(value: unknown): boolean {
 export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string, unknown>): string[] {
   const allowed = new Set(KEYS[kind] ?? []);
   const mpAlbum = kind === "web_list" && config.adapter === "mp_album";
+  // One article page is its own listing: selector and parser settings for a list of posts do not apply.
+  const singlePage = kind === "web_list" && config.adapter === "single_page";
+  const singlePageExcluded = new Set(["parseMode", "itemSelector", "linkSelector", "linksStartLine"]);
   // Paging knobs belong to the mp_album adapter only; plain web_list parses would silently ignore them.
   const mpAlbumOnly = (key: string) => mpAlbum && (key === "maxPages" || key === "pageSize");
   // Selector and parser settings are meaningless for the mp_album JSON endpoint; refuse them visibly.
@@ -73,6 +78,7 @@ export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string
   const out: string[] = [];
   for (const [key, value] of Object.entries(config ?? {})) {
     if (mpAlbum && mpAlbumExcluded.has(key)) { out.push(key); continue; }
+    if (singlePage && singlePageExcluded.has(key)) { out.push(key); continue; }
     if (!allowed.has(key) && !mpAlbumOnly(key)) out.push(key);
     else if (mpAlbumOnly(key) && (!Number.isInteger(value) || Number(value) < 1 || Number(value) > (key === "maxPages" ? 20 : 10))) out.push(`${key}=${String(value)}`);
     else if (key === "publisherRequiresDiscovery" && (typeof value !== "boolean"

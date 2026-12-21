@@ -36,5 +36,6 @@ scripts/update-prod.sh
 scripts/backup-local.sh
 scripts/wechat-mp-sync.sh
 scripts/batch-repair-wechat.py
+scripts/uptime-check.sh
 scripts/wechat-mp-history/
 deploy/
