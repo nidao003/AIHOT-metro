@@ -8,8 +8,12 @@ import { NavigationProgress } from "../../components/shell/Chrome";
 import type { AdminMe, AdminNavCounts } from "@aihot/contracts/admin";
 import { Toaster } from "../../features/admin/toast";
 import { adminGet } from "../../lib/admin.server";
-import type { AdminNavEntry } from "../../modules";
-import { webModules } from "../../site-modules";
+interface AdminNavEntry {
+  to: string;
+  label: string;
+  count?: keyof AdminNavCounts;
+  tone?: "accent" | "bad";
+}
 
 export async function loader({ request }: Route.LoaderArgs) {
   const counts = adminGet<AdminNavCounts>(request, "/api/admin/nav-counts").catch((): AdminNavCounts => ({}));
@@ -27,14 +31,12 @@ export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-stor
 
 /** The admin navigation: the modules' own groups first, their content entries after 信源. */
 const nav = (): Array<{ group: string; items: AdminNavEntry[] }> => [
-  ...webModules().flatMap((m) => m.admin?.groups ?? []),
   {
     group: "内容",
     items: [
       { to: "/admin/content", label: "内容诊断" },
       { to: "/admin/analytics", label: "访问统计" },
       { to: "/admin/sources", label: "信源", count: "sources", tone: "bad" },
-      ...webModules().flatMap((m) => m.admin?.content ?? []),
       { to: "/admin/feedback", label: "反馈", count: "feedback", tone: "accent" },
     ],
   },

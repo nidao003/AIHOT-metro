@@ -9,7 +9,6 @@ import {
   parseJsonlFile,
   parseHumanNumber,
   isOfficialAccount,
-  evaluateSocialImpact,
   isRoutineNoise,
   stripLoneSurrogates,
   syncMediaCrawler,

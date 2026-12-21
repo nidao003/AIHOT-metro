@@ -1,6 +1,8 @@
 // The config keys each kind of source implements. Anything else is refused: a key a collector does not
 // know would otherwise fall back silently to the generic parse (menus and sentence fragments as
 // articles, dates never found).
+import { isValidPublisherPrefix } from "../content/provenance.ts";
+import { serverModules } from "../modules.ts";
 import type { SourceRow } from "./types.ts";
 
 // Rules applied in collect.ts to every kind read through collectSource.
@@ -17,10 +19,10 @@ const KEYS: Record<SourceRow["kind"], string[]> = {
   json_list: [
     ...COLLECTED, "url", "mode", "method", "headers", "bodyJson", "bodyForm", "sign", "jsonKey", "windowVar", "itemsPath", "itemsObjectValues",
     "titlePaths", "summaryPaths", "summaryIsBody", "authorPaths", "publishedAtPath", "publishedAtUnit", "publishedAtUtcOffset", "externalIdPath",
-    "urlTemplate", "urlTemplateFallback", "rawDropKeys", "requireBoolean", "minNumeric", "jsonDecrypt",
+    "urlTemplate", "urlTemplateFallback", "publishedAtForFallbackUrl", "rawDropKeys", "requireBoolean", "minNumeric", "jsonDecrypt",
   ],
   // X accounts are mostly read in shards, which apply only these.
-  x_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "searchType"],
+  x_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "searchType", "xUserId"],
   web_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "queries", "objective", "mode", "maxCharsTotal", "acceptLanguage"],
   mp_account: [...PUBLISHER, "wxid", "ghid", "nickname"],
   external: [...PUBLISHER],
@@ -36,11 +38,11 @@ const NESTED: Record<string, string[]> = {
   jsonDecrypt: ["path", "key", "iv"],
   detail: [
     "maxFetches", "publishedAtSelector", "publishedAtRegex", "publishedAtUtcOffset", "publishedAtAuthoritative", "upgradeDatePrecision",
-    "titleSelector", "titleRegex", "titleAuthoritative", "summarySelector", "preserve",
+    "titleSelector", "titleRegex", "titleAuthoritative", "summarySelector", "preserve", "bodyUrlSuffix",
   ],
 };
 
-/** Article widgets to preserve (PreserveRule in content/extract.ts): { selector, as: "pre" | "table" }, a code block's `code` and `caption` parts. */
+/** Article widgets to preserve (PreserveRule in content/readable.ts): { selector, as: "pre" | "table" }, a code block's `code` and `caption` parts. */
 const preserveRules = (value: unknown) => Array.isArray(value) && value.every((rule) => {
   if (!rule || typeof rule !== "object") return false;
   const selector = (key: string) => typeof rule[key] === "string" && rule[key].trim() !== "";
@@ -51,7 +53,7 @@ const preserveRules = (value: unknown) => Array.isArray(value) && value.every((r
 const VALUES: Record<string, string[]> = {
   publisherRole: ["organization", "person"],
   adapter: ["mimo_home", "mp_album", "single_page"],
-  parseMode: ["html", "markdown", "docusaurus_changelog", "intercom_changelog"],
+  parseMode: ["html", "markdown", "docusaurus_changelog", "markdown_changelog", "intercom_changelog"],
 };
 
 // An Accept-Language value: language ranges with optional weights, e.g. "en-US,en;q=0.9".
@@ -68,27 +70,35 @@ function utcInstant(value: unknown): boolean {
 export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string, unknown>): string[] {
   const allowed = new Set(KEYS[kind] ?? []);
   const mpAlbum = kind === "web_list" && config.adapter === "mp_album";
-  // One article page is its own listing: selector and parser settings for a list of posts do not apply.
   const singlePage = kind === "web_list" && config.adapter === "single_page";
   const singlePageExcluded = new Set(["parseMode", "itemSelector", "linkSelector", "linksStartLine"]);
-  // Paging knobs belong to the mp_album adapter only; plain web_list parses would silently ignore them.
   const mpAlbumOnly = (key: string) => mpAlbum && (key === "maxPages" || key === "pageSize");
-  // Selector and parser settings are meaningless for the mp_album JSON endpoint; refuse them visibly.
   const mpAlbumExcluded = new Set(["parseMode", "itemSelector", "linkSelector", "titleSelector", "publishedAtSelector", "publishedAtRegex", "baseUrl", "linksStartLine", "cacheToleranceSeconds"]);
+  const moduleKeys = new Map<string, (value: unknown) => boolean>();
+  for (const mod of serverModules()) {
+    for (const use of Object.values(mod.sourceUses ?? {})) {
+      for (const [k, validate] of Object.entries(use.configKeys ?? {})) moduleKeys.set(k, validate);
+    }
+  }
   const out: string[] = [];
   for (const [key, value] of Object.entries(config ?? {})) {
     if (mpAlbum && mpAlbumExcluded.has(key)) { out.push(key); continue; }
     if (singlePage && singlePageExcluded.has(key)) { out.push(key); continue; }
-    if (!allowed.has(key) && !mpAlbumOnly(key)) out.push(key);
+    const moduleValidator = moduleKeys.get(key);
+    if (moduleValidator) {
+      if (!moduleValidator(value)) out.push(key);
+    } else if (!allowed.has(key) && !mpAlbumOnly(key)) out.push(key);
     else if (mpAlbumOnly(key) && (!Number.isInteger(value) || Number(value) < 1 || Number(value) > (key === "maxPages" ? 20 : 10))) out.push(`${key}=${String(value)}`);
     else if (key === "publisherRequiresDiscovery" && (typeof value !== "boolean"
       || value && (!Array.isArray(config.publisherUrlPrefixes) || config.publisherUrlPrefixes.length === 0))) out.push(key);
+    else if (key === "xUserId" && (typeof value !== "string" || !/^\d+$/.test(value))) out.push(key);
+    else if (key === "itemsPath" && !(typeof value === "string" || Array.isArray(value) && value.length > 0
+      && value.every((path) => typeof path === "string" && path.trim()))) out.push(key);
     else if (key === "publishedAfter" && !utcInstant(value)) out.push(key);
+    else if (key === "publishedAtForFallbackUrl" && (typeof value !== "boolean"
+      || value && (!config.urlTemplate || !config.urlTemplateFallback || !config.publishedAtPath))) out.push(key);
     else if (key === "acceptLanguage" && (typeof value !== "string" || !ACCEPT_LANGUAGE.test(value))) out.push(key);
-    else if (key === "publisherUrlPrefixes" && (!Array.isArray(value) || !value.every((v) => {
-      if (typeof v !== "string") return false;
-      try { const u = new URL(v); return /^https?:$/.test(u.protocol) && !u.username && !u.password && !u.search && !u.hash; } catch { return false; }
-    }))) out.push(key);
+    else if (key === "publisherUrlPrefixes" && (!Array.isArray(value) || !value.every(isValidPublisherPrefix))) out.push(key);
     else if (VALUES[key] && !VALUES[key]!.includes(String(value))) out.push(`${key}=${String(value)}`);
     else if (NESTED[key] && value && typeof value === "object") {
       for (const sub of Object.keys(value)) if (!NESTED[key]!.includes(sub)) out.push(`${key}.${sub}`);

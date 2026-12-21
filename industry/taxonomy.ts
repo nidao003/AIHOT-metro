@@ -82,9 +82,11 @@ export const CATEGORIES = [
 /**
  * 这个行业最受关注的一类发布（地铁行业是新线开通）：日报报头的“N 条新开通线路”、改分类后修订已出的报告都按它数。
  * category 是类别，tag 是标签，两者都对上才算；unit 接在数字后面。
+ * leadCategory 可不填：这类发布常由另一类报道领头时写那一类（AI 行业是产品帖先发新模型），
+ * 同一件事另有官方的发布报道，日报就把它算进发布；不填就不这样对齐。
  * 没有这样一类的行业设成 null，报头就不显示这个数。
  */
-export const RELEASE: { category: string; tag: string; unit: string } | null = {
+export const RELEASE: { category: string; tag: string; unit: string; leadCategory?: string } | null = {
   category: "planning-construction",
   tag: "新线开通",
   unit: "条新开通线路"
@@ -165,15 +167,31 @@ export const TAG_SYNONYMS: Readonly<Record<string, string>> = {
   "智慧地铁": "智慧城轨", "无人驾驶": "全自动运行", "自动化": "全自动运行"
 };
 
+/** 网页前端展示的标签名：把内部斜杠写法换成自然短词，null 表示不对读者展示（存储、接口与后台仍保留原标签）。 */
+export const TAG_DISPLAY: Readonly<Record<string, string | null>> = {
+  "论文/研究": "论文",
+  "开源/仓库": "开源",
+  "教程/实践": "教程",
+  "现象/趋势": "趋势",
+  "评测/基准": "评测",
+  "安全/对齐": "安全",
+  "政策/监管": "政策",
+  "数据/训练": "数据与训练",
+  "部署/工程": "工程部署",
+  "MCP/工具调用": "MCP 与工具调用",
+  "非AI/通用工具": null,
+};
+
 // ── 公司与主体 ──────────────────────────────────────────────────────────────────────────
 
 /**
  * 公司主题：id → 显示名、卡片上显示的标签（null 表示只用 entity:<id> 归类）、别名。
  * aliases 给结构抽取模型看；orgNames 是这家公司发消息时开头用的组织名（公司、实验室、团队），
- * 在它自己的主题页上读者知道说的是谁，可以省去；otherNames 是公司的其他称呼（官方账号名、子品牌）。
+ * 在它自己的主题页上读者知道说的是谁，可以省去；otherNames 是公司的其他称呼（官方账号名、子品牌）；
+ * ownerOnly 表示只用于信源官方身份与主体名识别，不拼入结构抽取提示词（避免改变提示词哈希或膨胀 subjects 词表）。
  * 所有这些名字都用来认出说的是哪家公司，比如把事实的主体对到发布方。
  */
-export const ENTITIES: Record<string, { name: string; displayTag: string | null; aliases: string[]; orgNames?: string[]; otherNames?: string[] }> = {
+export const ENTITIES: Record<string, { name: string; displayTag: string | null; aliases: string[]; orgNames?: string[]; otherNames?: string[]; ownerOnly?: true }> = {
   mot: { name: "交通运输部", displayTag: "交通运输部", aliases: ["交通运输部", "交通部", "部运输服务司"], orgNames: ["交通运输部"] },
   camet: { name: "中国城市轨道交通协会", displayTag: "中城轨协", aliases: ["中国城市轨道交通协会", "中城轨协", "CAMET"], orgNames: ["中国城市轨道交通协会"] },
   ndrc: { name: "国家发改委", displayTag: "国家发改委", aliases: ["国家发改委", "发改委基础司", "国家发展改革委"], orgNames: ["国家发展改革委"] },
@@ -341,3 +359,164 @@ export const IDENTITY_CONTEXT_ALIASES: ReadonlyArray<{ entityId: string; pattern
   { entityId: "shmetro", pattern: /上海地铁shmetro/i },
   { entityId: "gzmtr", pattern: /广州地铁微讯/i },
 ];
+
+/**
+ * 行业事件聚簇词表（注入共享引擎 packages/backend/src/events/signature.ts）。
+ * 保持零 @aihot/* 反向依赖（@aihot/contracts 依赖 @aihot/industry），换行业时仅改此处配置即可。
+ */
+export const GROUPING_PACK = {
+  entities: [
+    { id: "openai", pattern: /openai|chatgpt|\bgpt[- ]?[o\d]|\bsora\b|\bcodex\b|\baltman\b|奥尔?特曼|\bastra\b|\bsol\b(?![-_](?:h\d|pi|exec|bench)|\s+bench\b)/i },
+    { id: "anthropic", pattern: /anthropic|\bclaude\b|\b(?:opus|sonnet|haiku)\s*\d|\bfable\b|\bmythos\b|\bamodei\b|阿莫迪/i },
+    { id: "google", pattern: /google|deepmind|\bgemini\b|谷歌|notebooklm|\bveo\s?\d|alphafold|nano\s*banana|antigravity|\bargon\b|\bneon\b|\bcarbon\b(?=\s*(?:成本|定价|推理|发布|上线|版|模型))/i },
+    { id: "deepseek", pattern: /deepseek|深度求索/i },
+    { id: "qwen", pattern: /\bqwen|通义|千问|alibaba|阿里云|阿里巴巴|阿里/i },
+    { id: "kimi", pattern: /\bkimi\b|月之暗面|\bmoonshot\b/i },
+    { id: "minimax", pattern: /minimax|海螺|hailuo|稀宇科技/i },
+    { id: "zhipu", pattern: /智谱|\bglm[- ]?[3-9]|\bz\.ai\b|zhipu/i },
+    { id: "xai", pattern: /\bxai\b|\bgrok\b/i },
+    { id: "meta", pattern: /\bmeta\b|\bllama\b|扎克伯格|zuckerberg|\bmuse\b/i },
+    { id: "microsoft", pattern: /microsoft|copilot|微软/i },
+    { id: "nvidia", pattern: /nvidia|英伟达|nemotron|blackwell|rubin|\bcuda\b|黄仁勋|jensen\s+huang/i },
+    { id: "hugging-face", pattern: /hugging\s?face/i },
+    { id: "cursor", pattern: /\bcursor\b|anysphere/i },
+    { id: "openrouter", pattern: /openrouter/i },
+    { id: "ant-group", pattern: /蚂蚁|inclusionai|百灵|ant\s*(?:group|ling)/i },
+    { id: "tencent", pattern: /腾讯|tencent|混元|hunyuan|元宝|workbuddy/i },
+    { id: "bytedance", pattern: /字节跳动|豆包|bytedance|doubao|火山引擎|volcengine|\btrae\b|seedance/i },
+    { id: "baidu", pattern: /百度|baidu|文心|\bernie\b/i },
+    { id: "stepfun", pattern: /阶跃星辰|stepfun|\bstep[- ]?[2-9]\b/i },
+    { id: "openbmb", pattern: /面壁智能|openbmb|minicpm/i },
+    { id: "xiaomi", pattern: /小米|xiaomi|\bmimo\b/i },
+    { id: "kling", pattern: /可灵|\bkling\b|快手|kuaishou/i },
+    { id: "meituan", pattern: /美团|meituan|longcat|龙猫/i },
+    { id: "mistral", pattern: /mistral/i },
+    { id: "perplexity", pattern: /perplexity/i },
+    { id: "apple", pattern: /\bapple\b|苹果/i },
+    { id: "amazon", pattern: /\bamazon\b|\baws\b|亚马逊/i },
+    { id: "huawei", pattern: /华为|huawei|昇腾|ascend/i },
+    { id: "ibm", pattern: /\bibm\b|granite/i },
+    { id: "tesla", pattern: /\btesla\b|特斯拉/i },
+    { id: "spacex", pattern: /\bspacex\b|马斯克|musk/i },
+    { id: "pixverse", pattern: /pixverse/i },
+    { id: "openclaw", pattern: /openclaw/i },
+    { id: "unitree", pattern: /宇树|unitree/i },
+    { id: "vercel", pattern: /vercel/i },
+    { id: "manus", pattern: /\bmanus\b/i },
+    { id: "ollama", pattern: /\bollama\b/i },
+    { id: "vllm", pattern: /\bvllm\b/i },
+    { id: "sglang", pattern: /\bsglang\b/i },
+    { id: "goodfire", pattern: /\bgoodfire\b/i },
+    { id: "nsa", pattern: /\bnsa\b|国家安全局/i },
+    { id: "coreweave", pattern: /\bcoreweave\b/i },
+    { id: "artificial-analysis", pattern: /artificial\s*analysis/i },
+    { id: "amd", pattern: /\bamd\b/i },
+    { id: "cohere", pattern: /\bcohere\b/i },
+    { id: "elevenlabs", pattern: /eleven\s?labs/i },
+    { id: "suno", pattern: /\bsuno\b/i },
+    { id: "midjourney", pattern: /midjourney/i },
+    { id: "cognition", pattern: /\bcognition\b|\bdevin\b/i },
+    { id: "luma-ai", pattern: /luma\s?ai|luma\s?labs/i },
+    { id: "waymo", pattern: /\bwaymo\b/i },
+    { id: "world-labs", pattern: /world\s*labs/i },
+    { id: "thinking-machines", pattern: /thinking\s*machines/i },
+    { id: "together-ai", pattern: /together\s*ai/i },
+    { id: "databricks", pattern: /\bdatabricks\b/i },
+    { id: "meshy", pattern: /\bmeshy\b/i },
+    { id: "tripo", pattern: /\btripo\b/i },
+    { id: "higgsfield", pattern: /\bhiggsfield\b/i },
+    { id: "sensetime", pattern: /\bsensetime\b|商汤|sensenova/i },
+    { id: "ai2", pattern: /\bai2\b|allen\s*ai|\ballenai\b|\bolmo\b/i },
+    { id: "arena", pattern: /\blmarena\b|\barena\.ai\b|\barena\b/i },
+    { id: "typesafe", pattern: /\btypesafe\b|\bjev\b/i },
+  ],
+  productFamilies: [
+    "gpt",
+    "claude(?:\\s+(?:code|opus|sonnet|haiku|fable|mythos))?",
+    "opus",
+    "sonnet",
+    "haiku",
+    "fable",
+    "mythos",
+    "gemini",
+    "veo",
+    "gemma",
+    "medgemma",
+    "nano\\s+banana",
+    "deepseek(?:-?(?:chat|reasoner|coder|ocr))?",
+    "qwen",
+    "glm",
+    "kimi",
+    "minimax",
+    "minicpm",
+    "longcat(?:-?flash(?:-?thinking)?)?",
+    "grok(?:\\s+bot)?",
+    "llama",
+    "mistral",
+    "codex",
+    "sora",
+    "openclaw",
+    "step",
+    "mimo",
+    "kling",
+    "hunyuan",
+    "ernie",
+    "doubao",
+    "pixverse",
+    "granite",
+    "vidu",
+    "seedance",
+    "flux",
+    "muse(?:\\s+ember)?",
+  ],
+  familyAliases: {
+    opus: "claude-opus",
+    sonnet: "claude-sonnet",
+    haiku: "claude-haiku",
+    fable: "claude-fable",
+    mythos: "claude-mythos",
+    "deepseek-chat": "deepseek",
+    "deepseek-reasoner": "deepseek",
+    "longcat-flash": "longcat",
+    "longcat-flash-thinking": "longcat",
+  },
+  ambiguousBareFamilies: ["step"],
+  hostSurfaces: [
+    /\b(antigravity|robotics|notebooklm|gemini\s+(?:app|mac|tasks|flow)|google\s+(?:search|flow|labs|pics|photos)|claude\s+(?:code|cowork)|chatgpt\s+(?:work|mac|ios)|codex|capture)\b/gi,
+  ],
+  benchmarks: [
+    { id: "code-arena", pattern: /\bcode\s*arena\b|webdev\s*arena/i },
+    { id: "design-arena", pattern: /\bdesign\s*arena\b/i },
+    { id: "vision-arena", pattern: /\bvision\s*arena\b/i },
+    { id: "image-edit-arena", pattern: /image\s*edit(?:ing)?\s*arena|单图编辑|图像编辑榜/i },
+    { id: "text-to-image-arena", pattern: /text[- ]to[- ]image\s*arena|文生图榜/i },
+    { id: "video-arena", pattern: /\bvideo\s*arena\b/i },
+    { id: "search-arena", pattern: /\bsearch\s*arena\b/i },
+    { id: "aa-intelligence-index", pattern: /intelligence\s*index|智能指数/i },
+    { id: "aa-coding-agent-index", pattern: /coding\s*agent\s*index/i },
+    { id: "swe-bench", pattern: /\bswe[- ]?bench\b/i },
+    { id: "terminal-bench", pattern: /\bterminal[- ]?bench\b/i },
+    { id: "arc-agi", pattern: /\barc[- ]?agi\b/i },
+    { id: "livecodebench", pattern: /\blivecodebench\b/i },
+    { id: "gpqa", pattern: /\bgpqa\b/i },
+  ],
+  researchOrgs: ["idc", "counterpoint", "gartner", "canalys", "omdia", "forrester", "trendforce", "信通院", "caict"],
+  rollingUrlPrefixes: [
+    "https://docs.deepseek.com/updates",
+    "https://api-docs.deepseek.com/updates",
+    "https://cursor.com/changelog",
+    "https://www.cursor.com/changelog",
+    "https://docs.anthropic.com/en/release-notes",
+    "https://platform.openai.com/docs/changelog",
+    "https://ai.google.dev/gemini-api/docs/changelog",
+  ],
+} as const satisfies {
+  readonly entities: ReadonlyArray<{ readonly id: string; readonly pattern: RegExp }>;
+  readonly productFamilies: readonly string[];
+  readonly familyAliases?: Readonly<Record<string, string>>;
+  readonly ambiguousBareFamilies?: readonly string[];
+  readonly hostSurfaces: readonly RegExp[];
+  readonly benchmarks: ReadonlyArray<{ readonly id: string; readonly pattern: RegExp }>;
+  readonly researchOrgs: readonly string[];
+  readonly rollingUrlPrefixes: readonly string[];
+};
