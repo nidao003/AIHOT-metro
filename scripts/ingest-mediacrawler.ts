@@ -1062,7 +1062,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
   };
 
   const dataDir = getArg('--data-dir=') || process.env.MEDIACRAWLER_DATA_DIR || path.resolve(process.cwd(), '../MediaCrawler/data');
-  const apiBase = getArg('--api-base=') || process.env.API_BASE_URL || 'http://localhost:3001';
+  const apiBase = getArg('--api-base=') || process.env.API_BASE_URL || 'http://localhost:3000';
   const ingestToken = getArg('--token=') || process.env.INGEST_TOKEN || '';
   const dryRun = args.includes('--dry-run');
   const force = args.includes('--force');

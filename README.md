@@ -51,14 +51,13 @@ MetroHot 把这些信源统一接进来，做四件事：
 
 ## 信源
 
-信源清单不随仓库发布（`industry/sources.json` 在 `.gitignore` 中，只留在部署环境）。当前线上站点配置了 **326 个信源**：
+信源清单不随仓库发布（`industry/sources.json` 在 `.gitignore` 中，只留在部署环境）。当前本地清单配置了 **404 个信源**（含 2026-12-22 四轮新增的 67 个港铁财报/港澳台、日本都市圈、美加与欧洲主要地铁城市、OOH 及 Parallel X/封锁官网定向信源）：
 
 | 类型 | 数量 | 说明 |
 |---|---|---|
-| RSS | 199 | 地铁集团官网新闻、行业媒体、公众号 RSS |
-| 网页列表 | 87 | 官网动态、招标采购与中标公示栏目 |
-| JSON 接口 | 29 | 公共资源交易平台等结构化接口 |
-| 微信公众号 | 6 | 经 [we-mp-rss](https://github.com/rachelos/we-mp-rss) 采集 |
+| RSS | 226 | 地铁集团官网新闻、PR TIMES、全球轨道与 OOH 媒体、公众号 RSS |
+| 网页列表 | 111 | 官网动态、招标采购与中标公示、东京/欧洲/香港/澳洲地铁官方栏目等 |
+| JSON 接口 | 30 | 公共资源交易平台、港交所披露易 00066.HK 财报公告等结构化接口 |
 | X 搜索 | 5 | 行业账号与关键词 |
 
 此外，自媒体五平台（微博、抖音、小红书、B站、知乎）的采集结果通过 `scripts/ingest-mediacrawler.ts` 作为外部推送入库，这类数据不进 `sources.json`，由采集侧自行维护。
@@ -119,10 +118,10 @@ MetroHot 把这些信源统一接进来，做四件事：
 
 Node.js 24（直接运行 TypeScript，后端无构建步骤）· React Router 服务端渲染 · Fastify · PostgreSQL 17 · pg-boss · Tailwind CSS · Docker Compose。
 
-三个进程：`apps/api`（接口、RSS、MCP、图片代理）、`apps/worker`（采集、模型任务、归组、出刊）、`apps/web`（服务端渲染页面，只通过 HTTP 读 api）。
+两个进程：`apps/api`（单进程托管接口、RSS、MCP、图片代理与 React Router 服务端渲染页面，前端源码位于 `apps/web`）、`apps/worker`（采集、模型任务、归组、出刊）。
 
 ```
-apps/       三个进程
+apps/       后端服务（api、worker）与前端源码（web，构建后由 api 同进程 SSR）
 packages/   业务代码（backend）、共享类型（contracts）
 site/       站名文案、每一步的模型、品牌、条款页、更新日志
 industry/   分类标签、主题、信源、提示词、门槛
@@ -149,7 +148,7 @@ docker compose up -d --build
 
 ## 与上游框架的关系
 
-MetroHot 基于开源框架 [AIHOT](https://github.com/KKKKhazix/AIHOT)（MIT）定制：引擎、后台、精选流程、归组与出刊都来自上游，本站做的是行业化——类别标签、主题、326 个信源、提示词与门槛、站点文案与品牌，以及公众号与自媒体采集链路的接入。
+MetroHot 基于开源框架 [AIHOT](https://github.com/KKKKhazix/AIHOT)（MIT）定制：引擎、后台、精选流程、归组与出刊都来自上游，本站做的是行业化——类别标签、主题、404 个信源、提示词与门槛、站点文案与品牌，以及公众号与自媒体采集链路的接入。
 
 上游更新会定期合并进 `main`，合并方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。本站自己的改动集中在 `site/`、`industry/` 与少量上游不含的采集适配，尽量不改 `apps/` 与 `packages/`，以便持续跟进上游。
 

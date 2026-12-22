@@ -67,6 +67,13 @@ export function toDate(v: unknown, unit: string | undefined, utcOffset: string |
     const m = /^(\d{4})(\d{2})(\d{2})$/.exec(text);
     return m ? readPublicationDate(`${m[1]}-${m[2]}-${m[3]}`, utcOffset) : unknown;
   }
+  if (unit === "dmy") {
+    const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+    if (!m) return unknown;
+    const p = (n: string) => n.padStart(2, "0");
+    const time = m[4] ? ` ${p(m[4])}:${m[5]}:${m[6] ?? "00"}` : "";
+    return readPublicationDate(`${m[3]}-${p(m[2]!)}-${p(m[1]!)}${time}`, utcOffset);
+  }
   return readPublicationDate(text, utcOffset);
 }
 
@@ -263,6 +270,9 @@ export async function readJsonList(source: SourceRow, opts: { force?: boolean } 
   const paths = Array.isArray(c.itemsPath) ? c.itemsPath : [c.itemsPath || c.jsonKey || undefined];
   const items = paths.flatMap((path) => {
     let list = path ? getPath(data, path) : data;
+    if (typeof list === "string" && list.trim().startsWith("[")) {
+      try { list = JSON.parse(list); } catch { /* fall through to notAnArray error */ }
+    }
     if (c.itemsObjectValues && list && typeof list === "object" && !Array.isArray(list)) list = Object.values(list);
     if (!Array.isArray(list)) throw new FetchError(notAnArray(data, list, path));
     return list;

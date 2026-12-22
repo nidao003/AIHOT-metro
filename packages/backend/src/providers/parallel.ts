@@ -10,11 +10,18 @@ export interface ParallelSearchResult {
   excerpts?: string[] | null;
 }
 
+export interface ParallelSourcePolicy {
+  include_domains?: string[];
+  exclude_domains?: string[];
+  after_date?: string;
+}
+
 export interface ParallelSearchInput {
   queries: string[];
   objective?: string;
   mode?: "turbo" | "fast" | "basic" | "advanced";
   maxCharsTotal?: number;
+  sourcePolicy?: ParallelSourcePolicy;
 }
 
 const API = "https://api.parallel.ai/v1/search";
@@ -27,18 +34,28 @@ export async function parallelSearch(input: ParallelSearchInput,
   opts: { purpose: string; subject: string; window: string }): Promise<{ results: ParallelSearchResult[]; receiptId: number; reused: boolean }> {
   const key = credential("collectors", "PARALLEL_API_KEY");
   if (!key) throw new Error("PARALLEL_API_KEY is not configured");
+  const sourcePolicy = input.sourcePolicy && (
+    input.sourcePolicy.include_domains?.length
+    || input.sourcePolicy.exclude_domains?.length
+    || input.sourcePolicy.after_date
+  ) ? {
+    ...(input.sourcePolicy.include_domains?.length ? { include_domains: input.sourcePolicy.include_domains } : {}),
+    ...(input.sourcePolicy.exclude_domains?.length ? { exclude_domains: input.sourcePolicy.exclude_domains } : {}),
+    ...(input.sourcePolicy.after_date ? { after_date: input.sourcePolicy.after_date } : {}),
+  } : undefined;
   const body = {
     search_queries: input.queries,
     ...(input.objective ? { objective: input.objective } : {}),
     ...(input.mode ? { mode: input.mode } : {}),
     ...(input.maxCharsTotal ? { max_chars_total: input.maxCharsTotal } : {}),
+    ...(sourcePolicy ? { advanced_settings: { source_policy: sourcePolicy } } : {}),
   };
   const receipt = await paidRequest({
     service: "parallel",
     purpose: opts.purpose,
     subject: opts.subject,
-    identity: { queries: input.queries, objective: input.objective ?? null, mode: input.mode ?? null, window: opts.window },
-    requestSummary: { queries: input.queries, mode: input.mode ?? null, window: opts.window },
+    identity: { queries: input.queries, objective: input.objective ?? null, mode: input.mode ?? null, sourcePolicy: sourcePolicy ?? null, window: opts.window },
+    requestSummary: { queries: input.queries, mode: input.mode ?? null, sourcePolicy: sourcePolicy ?? null, window: opts.window },
   }, async () => {
     const res = await guardedFetch(API, {
       method: "POST",

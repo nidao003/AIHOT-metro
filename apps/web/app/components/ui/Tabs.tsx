@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IntentLink } from "./IntentLink";
 import { useEntrance } from "../../lib/hydration";
 import { MOTION, reducedMotion, scrollBehavior } from "../../lib/motion";
@@ -87,6 +87,25 @@ export function PillTabs({
   // gliding when the reader chooses one half hidden at the edge.
   const row = useRef<HTMLDivElement>(null);
   const first = useRef(true);
+  const [fade, setFade] = useState({ left: false, right: false });
+  useEffect(() => {
+    const box = row.current;
+    if (!box) return;
+    const update = () => {
+      const max = box.scrollWidth - box.clientWidth;
+      const left = max > 1 && box.scrollLeft > 2;
+      const right = max > 1 && box.scrollLeft < max - 2;
+      setFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    update();
+    box.addEventListener("scroll", update, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(box);
+    return () => {
+      box.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, [items.length]);
   useEffect(() => {
     const box = row.current;
     const tab = box?.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"]');
@@ -105,8 +124,16 @@ export function PillTabs({
   const { pathname, search } = useLocation();
   const locale = useLocale();
   const here = `${pathname}${search}`;
+  const mask =
+    fade.left || fade.right
+      ? `linear-gradient(to right, ${fade.left ? "transparent, black 28px" : "black 0"}, ${fade.right ? "black calc(100% - 28px), transparent" : "black 100%"})`
+      : undefined;
   return (
-    <div ref={row} className={`scrollbar-none max-w-full overflow-x-auto ${fill ? "w-full" : ""} ${className}`}>
+    <div
+      ref={row}
+      style={mask ? { WebkitMaskImage: mask, maskImage: mask } : undefined}
+      className={`scrollbar-none max-w-full overflow-x-auto ${fill ? "w-full" : ""} ${className}`}
+    >
       <Track
         data-pill-track=""
         aria-label={label}

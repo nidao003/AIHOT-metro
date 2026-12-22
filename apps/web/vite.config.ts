@@ -53,9 +53,45 @@ function devEdge(): Plugin {
 }
 
 /**
+ * Finds the matching closing brace for the "{" at `openIdx`, or -1 if unbalanced.
+ */
+function findMatchingBrace(src: string, openIdx: number): number {
+  let depth = 0;
+  for (let i = openIdx; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Unwraps `@supports (...) { ... }` inside `@layer properties { ... }` so Tailwind v4's
+ * universal `--tw-*` fallback always initializes in modern browsers after `@property` rules are stripped.
+ */
+function unwrapLayerPropertiesFallback(css: string): string {
+  const layerMatch = /@layer\s+properties\s*\{/.exec(css);
+  if (!layerMatch) return css;
+  const layerOpen = layerMatch.index + layerMatch[0].length - 1;
+  const layerClose = findMatchingBrace(css, layerOpen);
+  if (layerClose < 0) return css;
+  const inner = css.slice(layerOpen + 1, layerClose);
+  const supportsMatch = /^\s*@supports\b[^{]*\{/.exec(inner);
+  if (!supportsMatch) return css;
+  const supOpen = supportsMatch.index + supportsMatch[0].length - 1;
+  const supClose = findMatchingBrace(inner, supOpen);
+  if (supClose < 0) return css;
+  const unwrapped = inner.slice(supOpen + 1, supClose) + inner.slice(supClose + 1);
+  return css.slice(0, layerOpen + 1) + unwrapped + css.slice(layerClose);
+}
+
+/**
  * Strips @property at-rules from emitted CSS.
  * Tailwind v4 outputs @property declarations that break older WebKit / Safari (< 16.4, such as iOS 15).
- * The universal selector fallback already initializes these variables safely.
+ * Unwrapping `@layer properties`'s `@supports` guard ensures `--tw-*` variables (translate, scale,
+ * ring, shadow, etc.) still initialize in modern Chromium, Safari 18+, and Firefox.
  */
 function cleanLegacyCss(): Plugin {
   return {
@@ -64,7 +100,8 @@ function cleanLegacyCss(): Plugin {
     generateBundle(_, bundle) {
       for (const file of Object.values(bundle)) {
         if (file.type === "asset" && typeof file.source === "string" && file.fileName.endsWith(".css")) {
-          file.source = file.source.replace(/@property\s+--tw-[^{]+\{[^}]*\}/g, "");
+          const stripped = file.source.replace(/@property\s+--tw-[^{]+\{[^}]*\}/g, "");
+          file.source = unwrapLayerPropertiesFallback(stripped);
         }
       }
     },
@@ -76,7 +113,7 @@ function privateClientSourcemaps(): Plugin {
   return {
     name: "aihot-private-sourcemaps",
     apply: "build",
-    configEnvironment(name, config) {
+    configEnvironment(name) {
       // Keep logical assignment and optional chaining out of older Blink shells and stay compatible with Safari/iOS 14+.
       if (name === "client") return { build: { target: ["chrome79", "safari14", "ios14", "firefox104"], sourcemap: "hidden" } };
       return undefined;

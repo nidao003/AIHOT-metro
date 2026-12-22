@@ -23,7 +23,7 @@ const KEYS: Record<SourceRow["kind"], string[]> = {
   ],
   // X accounts are mostly read in shards, which apply only these.
   x_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "searchType", "xUserId"],
-  web_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "queries", "objective", "mode", "maxCharsTotal", "acceptLanguage"],
+  web_search: [...PUBLISHER, "_aihot", "ingestNoiseFilter", "itemUrlPrefixRewrite", "query", "queries", "objective", "mode", "maxCharsTotal", "includeDomains", "excludeDomains", "recentDays", "requireDate", "acceptLanguage"],
   mp_account: [...PUBLISHER, "wxid", "ghid", "nickname"],
   external: [...PUBLISHER],
 };
@@ -98,6 +98,10 @@ export function unsupportedConfig(kind: SourceRow["kind"], config: Record<string
     else if (key === "publishedAtForFallbackUrl" && (typeof value !== "boolean"
       || value && (!config.urlTemplate || !config.urlTemplateFallback || !config.publishedAtPath))) out.push(key);
     else if (key === "acceptLanguage" && (typeof value !== "string" || !ACCEPT_LANGUAGE.test(value))) out.push(key);
+    else if ((key === "includeDomains" || key === "excludeDomains") && (!Array.isArray(value) || value.length === 0
+      || !value.every((d) => typeof d === "string" && d.trim() !== ""))) out.push(key);
+    else if (key === "recentDays" && (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 3650)) out.push(key);
+    else if (key === "requireDate" && typeof value !== "boolean") out.push(key);
     else if (key === "publisherUrlPrefixes" && (!Array.isArray(value) || !value.every(isValidPublisherPrefix))) out.push(key);
     else if (VALUES[key] && !VALUES[key]!.includes(String(value))) out.push(`${key}=${String(value)}`);
     else if (NESTED[key] && value && typeof value === "object") {
