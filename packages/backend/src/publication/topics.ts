@@ -6,6 +6,7 @@
 // fact, as v1 and RSS do, in rows as home folds them: a topic's facts of an event's day are one row, led and
 // counted as home leads and counts its rows, so totals and pages count rows.
 import type { CategoryKey } from "@aihot/contracts/taxonomy";
+import { matchesRegion, type RegionKey } from "@aihot/contracts/regions";
 import type {
   Brand, TopicGroup, TopicGroupKey, TopicLink, TopicPage, TopicSummary, TopicsResponse,
 } from "@aihot/contracts/site";
@@ -18,6 +19,7 @@ import { isCacheNotifyConnected, matchesCacheScope, registerLocalCacheInvalidato
 import { cached, type Cached } from "../lib/cache.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { serverModules, type ServerModule } from "../modules.ts";
+import { regionCondition } from "./items.ts";
 import { evidenceCondition, foldableSelectionCondition, listedCondition, ownFactEvidenceCondition, seatedCondition, selectedCondition, storyReportCondition } from "./scope.ts";
 import { assembleKeptRows, homeRows, type Grouped } from "./timeline.ts";
 
@@ -145,6 +147,7 @@ function inTopic(t: Topic) {
 /** A selected report in the topic index: the facts about it that the topic pages and their modules' parts read. */
 export interface TopicMember {
   id: string;
+  sourceId: string;
   /** Public projection changes, including corrections that leave the timeline unchanged. */
   revision: number;
   at: Date;
@@ -189,6 +192,7 @@ interface TopicRow {
 
 interface SeatRow {
   id: string;
+  source_id: string;
   revision: number;
   at: Date;
   released: Date;
@@ -227,7 +231,7 @@ interface TopicIndex {
 async function readSeats(now: Date, ids?: string[], topics: Topic[] = TOPICS): Promise<TopicMember[]> {
   const rows = await sql<SeatRow[]>`
     WITH seats AS (
-      SELECT p.article_id AS id, p.revision, p.timeline_at AS at, p.visible_after AS released, p.title, p.score, (s.tier = 'T1') AS first_party,
+      SELECT p.article_id AS id, p.source_id, p.revision, p.timeline_at AS at, p.visible_after AS released, p.title, p.score, (s.tier = 'T1') AS first_party,
         p.category, p.original_title, p.published_at, p.tags, p.fact_id,
         f.subject AS fact_subject, f.action AS fact_action, f.occurred_at AS fact_occurred_at, a.output->>'scope' AS scope,
         st.public_id::text AS story, (p.fact_id IS NOT NULL AND ${ownFactEvidenceCondition()} AND ${foldableSelectionCondition()}) AS foldable,
@@ -251,7 +255,7 @@ async function readSeats(now: Date, ids?: string[], topics: Topic[] = TOPICS): P
     FROM seats LEFT JOIN dates ON dates.fact_id = seats.fact_id
     ORDER BY seats.at DESC, seats.id DESC`;
   return rows.map((r) => ({
-    id: r.id, revision: r.revision, at: r.at, released: r.released, title: r.title, topics: matchTopicSlugs({ title: r.title, originalTitle: r.original_title, tags: r.tags }, topics),
+    id: r.id, sourceId: r.source_id, revision: r.revision, at: r.at, released: r.released, title: r.title, topics: matchTopicSlugs({ title: r.title, originalTitle: r.original_title, tags: r.tags }, topics),
     score: r.score, firstParty: r.first_party, category: r.category, factId: r.fact_id, story: r.story,
     originalTitle: r.original_title, publishedAt: r.published_at, factPublishedAt: r.fact_published_at, tags: r.tags,
     factSubject: r.fact_subject, factAction: r.fact_action, factOccurredAt: r.fact_occurred_at, scope: r.scope, foldable: r.foldable, anchor: r.anchor,
@@ -401,11 +405,30 @@ async function currentSeats(ids: string[], now: Date, topics: Topic[] = TOPICS, 
   return new Map((await readSeats(now, ids, topics)).map((s) => [s.id, s]));
 }
 
-function summarize(t: Topic, index: TopicIndex, brands: Map<string, Brand>, live: Map<string, TopicMember>): TopicSummary {
-  const seats = index.bySlug.get(t.slug)!;
-  const rows = index.rows.get(t.slug)!;
+const activeRegion = (region?: RegionKey) => (region && region !== "all" ? region : null);
+
+function memberMatchesRegion(m: TopicMember, region?: RegionKey): boolean {
+  return matchesRegion(region, m.sourceId, m.tags, m.title, m.originalTitle);
+}
+
+function filterTopicRows(rows: TopicRow[], byId: Map<string, TopicMember>, region?: RegionKey): TopicRow[] {
+  if (!activeRegion(region)) return rows;
+  return rows.flatMap((row) => {
+    const members = row.members.filter((m) => {
+      const seat = byId.get(m.id);
+      return seat ? memberMatchesRegion(seat, region) : false;
+    });
+    return members.length ? standAlone({ ...row, members, anchor: Math.min(...members.map((m) => m.anchor)) }) : [];
+  });
+}
+
+function summarize(t: Topic, index: TopicIndex, brands: Map<string, Brand>, live: Map<string, TopicMember>, region?: RegionKey): TopicSummary {
+  const reg = activeRegion(region);
+  const allSeats = index.bySlug.get(t.slug)!;
+  const seats = reg ? allSeats.filter((s) => memberMatchesRegion(s, reg)) : allSeats;
+  const rows = reg ? filterTopicRows(index.rows.get(t.slug)!, index.byId, reg) : index.rows.get(t.slug)!;
   const recent = recentCount(rows, index.at);
-  const latest = seats.slice(0, LATEST_CANDIDATES).map((s) => live.get(s.id)).find((s) => s?.topics.includes(t.slug));
+  const latest = seats.slice(0, LATEST_CANDIDATES).map((s) => live.get(s.id)).find((s) => s?.topics.includes(t.slug) && (!reg || memberMatchesRegion(s, reg)));
   return {
     slug: t.slug,
     name: t.name,
@@ -419,10 +442,19 @@ function summarize(t: Topic, index: TopicIndex, brands: Map<string, Brand>, live
   };
 }
 
-export async function listTopicSummaries(): Promise<TopicsResponse> {
+export async function listTopicSummaries(region?: RegionKey): Promise<TopicsResponse> {
+  const reg = activeRegion(region);
   const [index, brands] = await Promise.all([topicIndex(), companyBrands()]);
-  const live = await currentSeats(TOPICS.flatMap((t) => index.bySlug.get(t.slug)!.slice(0, LATEST_CANDIDATES).map((s) => s.id)), new Date(), TOPICS, index);
-  return { groups: TOPIC_GROUPS, topics: TOPICS.map((t) => summarize(t, index, brands, live)) };
+  const live = await currentSeats(
+    TOPICS.flatMap((t) => {
+      const seats = reg ? index.bySlug.get(t.slug)!.filter((s) => memberMatchesRegion(s, reg)) : index.bySlug.get(t.slug)!;
+      return seats.slice(0, LATEST_CANDIDATES).map((s) => s.id);
+    }),
+    new Date(),
+    TOPICS,
+    index,
+  );
+  return { groups: TOPIC_GROUPS, topics: TOPICS.map((t) => summarize(t, index, brands, live, reg ?? undefined)) };
 }
 
 export interface TopicCount {
@@ -476,20 +508,24 @@ registerLocalCacheInvalidator(scope => {
 });
 
 /** Every listed report of the topic, selected or not (收录). */
-function poolTotal(t: Topic, now?: Date): Promise<number> {
-  const read = async (at: Date) => (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM publications p WHERE ${listedCondition(at)} AND ${inTopic(t)}`)[0]?.n ?? 0;
+function poolTotal(t: Topic, now?: Date, region?: RegionKey): Promise<number> {
+  const reg = activeRegion(region);
+  const read = async (at: Date) => (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM publications p WHERE ${listedCondition(at)} AND ${inTopic(t)} ${regionCondition(reg)}`)[0]?.n ?? 0;
   if (now) return read(now);
-  let count = poolCounts.get(t.slug);
-  if (!count) poolCounts.set(t.slug, (count = cached(() => read(new Date()), { freshMs: 60_000, maxStaleMs: 180_000, listenHealthy: isCacheNotifyConnected })));
+  const key = `${t.slug}:${reg ?? "all"}`;
+  let count = poolCounts.get(key);
+  if (!count) poolCounts.set(key, (count = cached(() => read(new Date()), { freshMs: 60_000, maxStaleMs: 180_000, listenHealthy: isCacheNotifyConnected })));
   return count.get();
 }
 
-export async function loadTopicPage(slug: string, page: number, now?: Date): Promise<TopicPage | null> {
+export async function loadTopicPage(slug: string, page: number, now?: Date, region?: RegionKey): Promise<TopicPage | null> {
   const topic = findTopic(slug);
   if (!topic || !Number.isInteger(page) || page < 1) return null;
+  const reg = activeRegion(region);
   const index = await topicIndex(now);
-  const seats = index.bySlug.get(slug)!;
-  const rows = index.rows.get(slug)!;
+  const allSeats = index.bySlug.get(slug)!;
+  const seats = reg ? allSeats.filter((s) => memberMatchesRegion(s, reg)) : allSeats;
+  const rows = reg ? filterTopicRows(index.rows.get(slug)!, index.byId, reg) : index.rows.get(slug)!;
   const pageCount = Math.max(1, Math.ceil(rows.length / TOPIC_PAGE_SIZE));
   if (page > pageCount) return null;
   const listed = rows.slice((page - 1) * TOPIC_PAGE_SIZE, page * TOPIC_PAGE_SIZE);
@@ -503,16 +539,23 @@ export async function loadTopicPage(slug: string, page: number, now?: Date): Pro
   });
   for (const part of parts) recheck.push(...part.recheck);
   const [pool, brands, live] = await Promise.all([
-    poolTotal(topic, now),
+    poolTotal(topic, now, reg ?? undefined),
     companyBrands(),
     currentSeats(recheck, at, [topic], now ? undefined : index),
   ]);
   // The rows as home assembles its own, from the seats still the topic's: a withdrawn or corrected one leaves.
-  const cards = await assembleKeptRows(keptRows(listed, (id) => !!live.get(id)?.topics.includes(slug)), at);
+  const cards = await assembleKeptRows(
+    keptRows(listed, (id) => {
+      const seat = live.get(id);
+      return !!seat?.topics.includes(slug) && (!reg || memberMatchesRegion(seat, reg));
+    }),
+    at,
+    reg ?? undefined,
+  );
   const groupName = TOPIC_GROUPS.find((g) => g.key === topic.group)?.name ?? "";
   const items = cards.map((c) => c.item);
   return {
-    topic: { ...summarize(topic, index, brands, live), groupName, poolTotal: pool },
+    topic: { ...summarize(topic, index, brands, live, reg ?? undefined), groupName, poolTotal: pool },
     modules: Object.fromEntries(parts.map((part) => [part.name, part.part(live)])),
     items,
     rows: cards.map((c) => ({ anchorAt: c.anchorAt, group: c.group, ...(c.developments ? { developments: c.developments } : {}) })),
@@ -527,10 +570,12 @@ export async function loadTopicPage(slug: string, page: number, now?: Date): Pro
  * A topic's last page, for an address past it: pages shrink as reports leave or fold into rows, and an
  * address once listed leads to where its last entries now are. Null for a topic that does not exist.
  */
-export async function topicLastPage(slug: string, now?: Date): Promise<number | null> {
+export async function topicLastPage(slug: string, now?: Date, region?: RegionKey): Promise<number | null> {
   if (!findTopic(slug)) return null;
+  const reg = activeRegion(region);
   const index = await topicIndex(now);
-  return Math.max(1, Math.ceil(index.rows.get(slug)!.length / TOPIC_PAGE_SIZE));
+  const rows = reg ? filterTopicRows(index.rows.get(slug)!, index.byId, reg) : index.rows.get(slug)!;
+  return Math.max(1, Math.ceil(rows.length / TOPIC_PAGE_SIZE));
 }
 
 const STORY_TOPICS = 6;

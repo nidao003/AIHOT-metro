@@ -5,13 +5,14 @@
 // Each fact stays at its first appearance.
 import { isCacheNotifyConnected, matchesCacheScope, registerLocalCacheInvalidator } from "../lib/cache-notify.ts";
 import type { GroupInfo, GroupReport, TimelineCard, TimelineFilters, TimelineResponse } from "@aihot/contracts/site";
+import type { RegionKey } from "@aihot/contracts/regions";
 import { BEIJING_TIMEZONE, beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import { sql } from "../db.ts";
 import { cachedByKey } from "../lib/cache.ts";
 import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeRow } from "./representative.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
 import {
-  ITEM_COLUMNS, ITEM_FROM, categoryCondition, channelCondition, tagCondition, toFeedItemSummary,
+  ITEM_COLUMNS, ITEM_FROM, categoryCondition, channelCondition, regionCondition, tagCondition, toFeedItemSummary,
   type ItemRow,
 } from "./items.ts";
 import { publicSourceName } from "./rules.ts";
@@ -42,11 +43,11 @@ const CURSOR = "tl3";
 const beijingDaySql = (at: ReturnType<typeof sql>) => sql`to_char(${at} AT TIME ZONE ${BEIJING_TIMEZONE}, 'YYYY-MM-DD')`;
 
 function filterSql(q: TimelineQuery) {
-  return sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(q.tag)}`;
+  return sql`${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(q.tag)} ${regionCondition(q.region)}`;
 }
 
 function binding(q: TimelineQuery): string {
-  return queryBinding({ c: q.channel, k: q.category, t: q.tag });
+  return queryBinding({ c: q.channel, k: q.category, t: q.tag, r: q.region && q.region !== "all" ? q.region : null });
 }
 
 /**
@@ -161,7 +162,13 @@ export async function loadTimeline(q: TimelineQuery): Promise<Omit<TimelineRespo
 
   const last = page[page.length - 1];
   const nextCursor = hasMore && last ? encodeCursor(CURSOR, { a: last.anchor, g: last.gk, b: bind }) : null;
-  return { filters: { channel: q.channel, category: q.category, tag: q.tag }, cards, nextCursor, dayCounts };
+  const filters: TimelineFilters = {
+    channel: q.channel,
+    category: q.category,
+    tag: q.tag,
+    ...(q.region && q.region !== "all" ? { region: q.region } : {}),
+  };
+  return { filters, cards, nextCursor, dayCounts };
 }
 
 /**
@@ -259,8 +266,9 @@ export const homeRows = (now?: Date): Promise<Grouped[]> => (now ? queryGroupedA
  * Rows another list keeps of home's, each with some of its facts and digests (a topic's): assembled as home
  * assembles its own, so the most reported of the facts kept leads and the counts are home's way.
  */
-export function assembleKeptRows(rows: Grouped[], now: Date): Promise<TimelineCard[]> {
-  return assembleRows(rows, UNFILTERED, now);
+export function assembleKeptRows(rows: Grouped[], now: Date, region?: RegionKey): Promise<TimelineCard[]> {
+  const filter: TimelineFilters = region && region !== "all" ? { ...UNFILTERED, region } : UNFILTERED;
+  return assembleRows(rows, filter, now);
 }
 
 /**

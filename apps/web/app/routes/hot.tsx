@@ -2,17 +2,19 @@ import { useLoaderData } from "react-router";
 import type { Route } from "./+types/hot";
 import { IntentLink } from "../components/ui/IntentLink";
 import type { HotEntryView, HotResponse } from "@aihot/contracts/site";
+import { regionLabel } from "@aihot/contracts/regions";
 import { beijingDate } from "@aihot/contracts/time";
 import { shortAddresses } from "@aihot/contracts/addresses";
 import { SEO_TITLES, SITE, subjectAfter, withSubject } from "@aihot/site";
 import { ENGLISH } from "@aihot/contracts/english";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
-import { archiveLd, breadcrumbLd, pageMeta } from "../lib/seo";
+import { archiveLd, breadcrumbLd, listPath, pageMeta, readRegion } from "../lib/seo";
 import { formatCount, monthDay, monthDayTime } from "../lib/format";
 import { Badge } from "../components/ui/Badge";
 import { EmptyState } from "../components/ui/Page";
-import { IconChevronDown, IconInfo } from "../components/icons";
+import { IconChevronDown, IconClose, IconInfo } from "../components/icons";
+import { Link } from "../lib/link";
 import { Sparkline } from "../features/hot/Sparkline";
 import { Faces } from "../features/hot/Faces";
 import { Delta } from "../features/hot/Delta";
@@ -30,13 +32,16 @@ export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
 export async function loader({ request }: { request: Request }) {
   const upstream = new Headers();
-  return cachedPage(120, { hot: await loadOr404<HotResponse>(apiIn("/hot", localeOf(pagePathname(request))), { responseHeaders: upstream, signal: request.signal }) }, upstream);
+  const region = readRegion(new URL(request.url).searchParams);
+  const apiUrl = listPath(apiIn("/hot", localeOf(pagePathname(request))), { region: region === "all" ? null : region });
+  return cachedPage(120, { hot: await loadOr404<HotResponse>(apiUrl, { responseHeaders: upstream, signal: request.signal }), region }, upstream);
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);
   const t = translator(locale);
   const hot = loaderData?.hot;
+  const region = loaderData?.region ?? "all";
   const entries = hot?.entries ?? [];
   const title = t(SEO_TITLES.hot, ENGLISH?.seoTitles.hot ?? SEO_TITLES.hot);
   // A search result answers "what is hot today" with the three events the page leads with, dated by the ranking.
@@ -46,6 +51,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
         `Trending in ${SITE.subject} on ${monthDay(beijingDate(hot.computedAt), undefined, "en")}: ${entries.slice(0, 3).map((e) => e.story.title).join("; ")}.`,
       )
     : "";
+  const path = listPath("/hot", { region: region === "all" ? null : region });
   return pageMeta({
     locale,
     title,
@@ -53,11 +59,12 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
       `${lead}${subjectAfter("过去 48 小时", "圈")}讨论最多的 10 个事件：热度、走势，以及都有谁在报道。`,
       `${lead && `${lead} `}The 10 most-discussed ${SITE.subject} stories of the last 48 hours, with their heat, trend and who is covering them.`,
     ),
-    path: "/hot",
-    markdown: "/api/v1/agent/hot",
-    markdownEn: "/api/v1/agent/hot?lang=en",
+    path,
+    noindex: region !== "all",
+    markdown: region === "all" ? "/api/v1/agent/hot" : undefined,
+    markdownEn: region === "all" ? "/api/v1/agent/hot?lang=en" : undefined,
     image: "/og/pages/hot.png",
-    jsonLd: [
+    jsonLd: region !== "all" ? undefined : [
       ...(entries.length ? [archiveLd("/hot", title, entries.map((e) => ({ path: `/story/${e.story.publicId}`, name: e.story.title })), locale)] : []),
       breadcrumbLd([{ name: SITE.name, path: "/" }, { name: t(withSubject("热点榜"), `Trending in ${SITE.subject}`), path: "/hot" }], locale),
     ],
@@ -293,10 +300,11 @@ function showMethod() {
 
 export default function HotPage() {
   const t = useT();
-  const { hot } = useLoaderData<typeof loader>();
+  const { hot, region } = useLoaderData<typeof loader>();
   const [lead, ...rest] = hot.entries;
   const runners = rest.slice(0, 2);
   const others = rest.slice(2);
+  const filteredRegion = region !== "all";
   return (
     <div className="pb-10">
       <PhoneBar
@@ -314,6 +322,12 @@ export default function HotPage() {
             {t("实时热度", "Live")}
           </div>
           <h1 data-page-title="" className="text-ui-title-5 font-bold leading-[1.25] tracking-[-0.01em] text-ink lg:mt-1.5 lg:text-ui-title-2 lg:leading-[1.3]">{t(withSubject("热点榜"), `Trending in ${SITE.subject}`)}</h1>
+          {filteredRegion && (
+            <Link to="/hot" rel="nofollow" className="mt-2 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-ui-caption font-medium text-accent hover:opacity-80">
+              <span>{regionLabel(region)}</span>
+              <IconClose size={12} strokeWidth={2} />
+            </Link>
+          )}
           <p className="mt-1 text-ui-caption-lg leading-relaxed text-ink-4 lg:mt-1.5 lg:text-ui-label-lg lg:text-ink-3">
             {t(
               <>过去 {hot.windowHours}{` 小时，${withSubject("圈")}讨论最多的 `}{hot.entries.length || 10} 件事</>,
@@ -336,7 +350,16 @@ export default function HotPage() {
 
       {!lead ? (
         <div className="card rounded-sheet">
-          <EmptyState title={t("暂时没有热点", "Nothing trending right now")}>{t("还没有足够多来源共同讨论的事件。", "No story is being discussed by enough sources yet.")}</EmptyState>
+          <EmptyState
+            title={filteredRegion ? t(`“${regionLabel(region)}”暂时没有热点`, `Nothing trending in ${regionLabel(region)}`) : t("暂时没有热点", "Nothing trending right now")}
+            action={filteredRegion ? (
+              <Link to="/hot" rel="nofollow" className="inline-flex min-h-11 items-center text-ui-label font-medium text-accent hover:underline lg:min-h-0 touch:min-h-11">
+                {t("查看全部地区热点", "View all regions")}
+              </Link>
+            ) : undefined}
+          >
+            {filteredRegion ? t("当前地区在过去 48 小时内暂无足够多来源讨论的事件。", "No story from this region is trending right now.") : t("还没有足够多来源共同讨论的事件。", "No story is being discussed by enough sources yet.")}
+          </EmptyState>
         </div>
       ) : (
         <>

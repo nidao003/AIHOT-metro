@@ -5,12 +5,15 @@ import { topicDefinition, topicName } from "@aihot/contracts/taxonomy";
 import { data, redirect, useLoaderData, useNavigation } from "react-router";
 import type { Route } from "./+types/topic";
 import type { TopicPage } from "@aihot/contracts/site";
+import { regionLabel } from "@aihot/contracts/regions";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
-import { breadcrumbLd, pageMeta, titled, topicLd } from "../lib/seo";
+import { breadcrumbLd, listPath, pageMeta, readRegion, titled, topicLd, withRegion } from "../lib/seo";
 import { DayList, Pagination } from "../features/feed/DayList";
 import { BrandMark } from "../components/BrandMark";
 import { EmptyState } from "../components/ui/Page";
+import { IconClose } from "../components/icons";
+import { Link } from "../lib/link";
 import { beijingDate } from "@aihot/contracts/time";
 import { monthDay, monthDayTime } from "../lib/format";
 import { BackLink } from "../components/shell/BackLink";
@@ -34,12 +37,14 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (params.page !== undefined && (!/^\d+$/.test(params.page) || page < 1)) throw data({ message: "not_found" }, { status: 404 });
   // Page 1 lives at the topic's own address (308), in the reader's language.
   const locale = localeOf(pagePathname(request));
-  const pageAt = (p: string) => localizePath(p === "1" ? `/topics/${encodeURIComponent(params.slug)}` : `/topics/${encodeURIComponent(params.slug)}/page/${p}`, locale);
+  const region = readRegion(new URL(request.url).searchParams);
+  const regParam = region === "all" ? null : region;
+  const pageAt = (p: string) => localizePath(listPath(p === "1" ? `/topics/${encodeURIComponent(params.slug)}` : `/topics/${encodeURIComponent(params.slug)}/page/${p}`, { region: regParam }), locale);
   if (params.page === "1") throw redirect(pageAt("1"), 308);
   // A page past the end leads to the topic's last page for now (307): its pages shrink and grow back.
-  const pageData = await loadOr404<TopicPage>(apiIn(`/topics/${encodeURIComponent(params.slug)}?page=${page}`, locale), { responseHeaders: upstream, signal: request.signal, merged: pageAt });
+  const pageData = await loadOr404<TopicPage>(listPath(apiIn(`/topics/${encodeURIComponent(params.slug)}`, locale), { page, region: regParam }), { responseHeaders: upstream, signal: request.signal, merged: pageAt });
   // Page 1 and paginated pages are explicitly purged by ops.purge (/topics/) on withdrawals; browsers cap at BROWSER_MAX_SECONDS (300 s).
-  return cachedPage(page === 1 ? 3600 : 300, { data: pageData }, upstream);
+  return cachedPage(page === 1 ? 3600 : 300, { data: pageData, region }, upstream);
 }
 
 // These parts are needed by both meta and the first render. Load them with the route module.
@@ -93,10 +98,11 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   const t = translator(locale);
   if (!loaderData) return [{ title: titled(t("主题不存在", "Topic not found")) }, { name: "robots", content: "noindex" }];
   const data = loaderData.data;
+  const region = loaderData.region;
   const { topic, page } = data;
   const name = topicName(topic.slug, topic.name, locale);
   const parts = partsOf(data);
-  const path = page > 1 ? `/topics/${topic.slug}/page/${page}` : `/topics/${topic.slug}`;
+  const path = listPath(page > 1 ? `/topics/${topic.slug}/page/${page}` : `/topics/${topic.slug}`, { region: region === "all" ? null : region });
   const text = page > 1 ? t(`${topic.name} 精选归档（第 ${page} 页）。${topic.definition}`, `${name}: top picks archive, page ${page}. ${topicDefinition(topic.slug, topic.definition, locale)}`) : description(data, parts, locale);
   const crumbs = breadcrumbLd([{ name: SITE.name, path: "/" }, ...UP.crumbs, { name, path: `/topics/${topic.slug}` }], locale);
   const updated = topic.latest ? monthDay(beijingDate(topic.latest.at), Date.now(), locale) : null;
@@ -110,8 +116,8 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
     image: `/og/topics/${topic.slug}.png`,
     // The first page stands in search for the topic; archive pages (/page/2+) shift reports along, and
     // their links stay followed so every report is still reached (aligned with /all?page=2+).
-    noindex: !topic.indexable || page > 1,
-    jsonLd: page > 1
+    noindex: !topic.indexable || page > 1 || region !== "all",
+    jsonLd: page > 1 || region !== "all"
       ? crumbs
       : [
           topicLd({
@@ -130,12 +136,14 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 export default function TopicRoute() {
   const t = useT();
   const locale = useLocale();
-  const { data } = useLoaderData<typeof loader>();
+  const { data, region } = useLoaderData<typeof loader>();
   const { topic, items, page, pageCount, pageSize } = data;
   const name = topicName(topic.slug, topic.name, locale);
   const selectedEn = ENGLISH?.reports.metricUnits.selectedCount;
   const parts = partsOf(data);
-  const href = (p: number) => (p <= 1 ? `/topics/${topic.slug}` : `/topics/${topic.slug}/page/${p}`);
+  const filteredRegion = region !== "all";
+  const href = (p: number) => withRegion(p <= 1 ? `/topics/${topic.slug}` : `/topics/${topic.slug}/page/${p}`, region);
+  const backHref = withRegion(UP.to, region);
   const first = (page - 1) * pageSize + 1;
   const last = first + items.length - 1;
   // Another page of this topic on its way: the list it replaces dims, if the wait is long enough to notice.
@@ -143,8 +151,8 @@ export default function TopicRoute() {
   const paging = navigation.state === "loading" && !!navigation.location && pagePath(navigation.location.pathname).startsWith(`/topics/${topic.slug}`);
   return (
     <div className="pb-6">
-      <PhoneBar back={{ to: UP.to, label: UP.back }} title={name} />
-      <BackLink to={UP.to} label={t(`返回${t(UP.back)}`, `Back to ${t(UP.name)}`)} showPrevious={false} />
+      <PhoneBar back={{ to: backHref, label: UP.back }} title={name} />
+      <BackLink to={backHref} label={t(`返回${t(UP.back)}`, `Back to ${t(UP.name)}`)} showPrevious={false} />
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-5 pt-3 lg:pt-1">
         <div className="min-w-0 max-w-[760px]">
           <p className="text-ui-caption font-semibold tracking-[0.08em] text-accent">{t(topic.groupName, TOPIC_GROUP_EN[topic.group]?.name ?? topic.groupName)}</p>
@@ -161,6 +169,12 @@ export default function TopicRoute() {
               )}
             </span>
           </h1>
+          {filteredRegion && (
+            <Link to={`/topics/${topic.slug}`} rel="nofollow" className="mt-2 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-ui-caption font-medium text-accent hover:opacity-80">
+              <span>{regionLabel(region)}</span>
+              <IconClose size={12} strokeWidth={2} />
+            </Link>
+          )}
           <p className="mt-1.5 text-pretty text-ui-label-lg leading-relaxed text-ink-3">{topicDefinition(topic.slug, topic.definition, locale)}</p>
           <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-ui-caption-lg text-ink-4">
             <span>
@@ -202,7 +216,14 @@ export default function TopicRoute() {
       <div className={`transition-opacity ${paging ? "opacity-55 delay-150" : ""}`}>
       {items.length === 0 ? (
         <div className="lg:card">
-          <EmptyState title={t("这个主题暂时还没有精选内容", "No top picks on this topic yet")} />
+          <EmptyState
+            title={filteredRegion ? t(`“${regionLabel(region)}”下这个主题暂无精选内容`, `No top picks on this topic in ${regionLabel(region)}`) : t("这个主题暂时还没有精选内容", "No top picks on this topic yet")}
+            action={filteredRegion ? (
+              <Link to={`/topics/${topic.slug}`} rel="nofollow" className="inline-flex min-h-11 items-center text-ui-label font-medium text-accent hover:underline lg:min-h-0 touch:min-h-11">
+                {t("查看全部地区", "View all regions")}
+              </Link>
+            ) : undefined}
+          />
         </div>
       ) : (
         <DayList items={items} rows={data.rows} tagTopics={data.tagTopics} currentTopicSlug={topic.slug} headerAside={<span className="num whitespace-nowrap">{t(

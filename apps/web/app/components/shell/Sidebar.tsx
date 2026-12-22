@@ -4,11 +4,14 @@ import { IntentLink } from "../ui/IntentLink";
 import { useContainedScroll } from "../ui/Page";
 import { SITE } from "@aihot/site";
 import { RingMark, Wordmark } from "@aihot/site/brand/Logo.tsx";
+import { isRegionScopedPath } from "@aihot/contracts/regions";
 import { useHydrated } from "../../lib/hydration";
-import { getReadIds, setChangelogSeen, useChangelogSeen } from "../../lib/local-state";
+import { getReadIds, setChangelogSeen, useChangelogSeen, useRegion } from "../../lib/local-state";
+import { readRegion, withRegion } from "../../lib/seo";
 import { activeSidebarItem, rail, railIsActive, sidebar, type NavItem } from "./nav";
 import { useScreen } from "./screens";
 import { MoreMenu } from "./MoreMenu";
+import { RegionSwitch } from "./RegionSwitch";
 import { Filings } from "./Filings";
 import { IconGithub } from "../icons";
 import { Link } from "../../lib/link";
@@ -30,12 +33,12 @@ export function useChangelogDot(latestVersion: string | null): boolean {
   return seen ? seen < latestVersion : getReadIds().length > 0;
 }
 
-function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: boolean }) {
+function SideLink({ item, to, dot, active }: { item: NavItem; to: string; dot: boolean; active: boolean }) {
   const t = useT();
   const Icon = item.icon;
   return (
     <IntentLink
-      to={item.to}
+      to={to}
       rel={item.nofollow ? "nofollow" : undefined}
       aria-current={active ? "page" : undefined}
       className={`flex h-10 items-center gap-2.5 rounded-control px-2.5 text-ui-body-sm transition-colors touch:h-11 ${
@@ -56,25 +59,35 @@ function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: 
  * page too little room beside the full sidebar, so the phone's tabs stand down the left side instead and
  * the rest of the sidebar sits under 我的, as on phones.
  */
+function useNavRegionHref(): (to: string) => string {
+  const location = useLocation();
+  const live = useHydrated();
+  const stored = useRegion();
+  const urlRegion = readRegion(new URLSearchParams(location.search));
+  const region = urlRegion !== "all" ? urlRegion : (live ? stored : "all");
+  return (to: string) => (region !== "all" && isRegionScopedPath(to) ? withRegion(to, region) : to);
+}
+
 function Rail({ dot }: { dot: boolean }) {
   const pathname = pagePath(useLocation().pathname);
   const locale = useLocale();
   const t = useT();
   const { tab: screenTab, home } = useScreen();
   const [railRef, railOverscroll] = useContainedScroll<HTMLElement>();
+  const navHref = useNavRegionHref();
   return (
     <aside ref={railRef} className={`scrollbar-thin sticky top-0 z-30 hidden h-dvh w-16 shrink-0 flex-col items-center border-r border-line bg-sidebar px-1.5 pb-[max(14px,env(safe-area-inset-bottom))] pt-5 lg:flex wide:hidden short:overflow-y-auto short:pt-3 ${railOverscroll}`}>
-      <Link to="/" className="mb-3 flex size-11 shrink-0 items-center justify-center text-accent short:mb-1" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)}>
+      <Link to={navHref("/")} className="mb-3 flex size-11 shrink-0 items-center justify-center text-accent short:mb-1" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)}>
         <RingMark className="size-7" />
       </Link>
-      <nav className="flex w-full flex-col gap-1" aria-label={t("主导航", "Main")}>
+      <nav className="flex w-full flex-1 flex-col gap-1" aria-label={t("主导航", "Main")}>
         {rail(locale).map((tab) => {
           const on = railIsActive(tab, pathname, screenTab ?? home);
           const Icon = tab.icon;
           return (
             <IntentLink
               key={tab.key}
-              to={tab.to}
+              to={navHref(tab.to)}
               aria-current={on ? "page" : undefined}
               className={`relative flex h-14 shrink-0 flex-col items-center justify-center gap-[3px] rounded-control text-ui-caption-sm transition-colors short:h-12 ${
                 on ? "bg-accent/10 font-semibold text-ink dark:bg-accent-soft" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
@@ -89,6 +102,9 @@ function Rail({ dot }: { dot: boolean }) {
           );
         })}
       </nav>
+      <div className="mt-2 pt-1">
+        <RegionSwitch variant="rail" />
+      </div>
     </aside>
   );
 }
@@ -98,6 +114,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
   const pathname = pagePath(useLocation().pathname);
   const locale = useLocale();
   const t = useT();
+  const navHref = useNavRegionHref();
   const [columnRef, columnOverscroll] = useContainedScroll<HTMLElement>();
   const [navRef, navOverscroll] = useContainedScroll<HTMLElement>();
   const footRef = useRef<HTMLDivElement>(null);
@@ -107,7 +124,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
     <>
       <Rail dot={dot} />
       <aside ref={columnRef} className={`scrollbar-thin sticky top-0 hidden h-dvh w-[180px] shrink-0 flex-col border-r border-line bg-sidebar px-3 pb-[max(14px,env(safe-area-inset-bottom))] pt-6 wide:flex short:overflow-y-auto ${columnOverscroll}`}>
-        <Link to="/" className="mb-4 flex h-[50px] shrink-0 items-center px-1 text-ink" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)}>
+        <Link to={navHref("/")} className="mb-4 flex h-[50px] shrink-0 items-center px-1 text-ink" aria-label={t(`${SITE.name} 首页`, `${SITE.name} home`)}>
           <Wordmark size={26} />
         </Link>
         <nav ref={navRef} className={`scrollbar-thin -mx-1 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible ${navOverscroll}`} aria-label={t("主导航", "Main")}>
@@ -123,7 +140,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
                 )}
                 <div className="flex flex-col gap-1">
                   {section.items.map((item) => (
-                    <SideLink key={item.to} item={item} dot={dot} active={item.to === lit?.to} />
+                    <SideLink key={item.to} item={item} to={navHref(item.to)} dot={dot} active={item.to === lit?.to} />
                   ))}
                 </div>
               </div>
@@ -131,6 +148,7 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
           })}
         </nav>
         <div className="mt-2 space-y-2.5 px-1 pt-1">
+          <RegionSwitch variant="sidebar" />
           {/* GitHub keeps its mark on the left; the account and the settings sit under 更多 beside it. */}
           <div ref={footRef} className="mx-1 flex items-center gap-2">
             {SITE.github && (

@@ -16,6 +16,7 @@ import { useStarred } from "../lib/local-state";
 import { FontSelect } from "../components/shell/FontSelect";
 import { ThemeSwitch } from "../components/shell/ThemeSwitch";
 import { LanguageSwitch } from "../components/shell/LanguageSwitch";
+import { RegionSwitch } from "../components/shell/RegionSwitch";
 import { Filings } from "../components/shell/Filings";
 import { IconBookmark, IconChevronRight, IconGlobe, IconGrid, IconHeart, IconMessage, IconMoon, IconPlug, IconSparkles } from "../components/icons";
 import { Link } from "../lib/link";
@@ -97,6 +98,9 @@ export default function MorePage() {
         <Group>
           {Account && <Account place="me" />}
           <RowLink row={{ to: "/starred", label: L("收藏", "Saved"), icon: <IconBookmark size={20} />, detail: here && starred.length > 0 ? <span className="num">{starred.length}</span> : undefined, nofollow: true }} />
+          <li>
+            <RegionSwitch variant="row" />
+          </li>
           <li className="flex min-h-[56px] items-center gap-3 px-4 text-ui-body-lg font-medium text-ink">
             <span className="text-ink-3">
               <IconMoon size={20} />

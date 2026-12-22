@@ -6,6 +6,7 @@ import { displayTagIn } from "@aihot/contracts/taxonomy";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
 import { filterKeep, filterParams, hasFeedFilters, itemListLd, listPath, pageMeta, readFilters, siteLd } from "../lib/seo";
+import { regionLabel } from "@aihot/contracts/regions";
 import { hotInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
 import { Timeline } from "../features/feed/Timeline";
@@ -58,8 +59,8 @@ export default function Home() {
     <div className="pb-6">
       {/* Phones: the bar (精选 | 全部, filter, search), the filter in use, today's hot topics, the feed. */}
       <FeedBar base="/" category={filters.category} channel={filters.channel} />
-      <ActiveFilters base="/" category={filters.category} channel={filters.channel} tag={filters.tag} />
-      {!filters.category && (!filters.channel || filters.channel === "all") && !filters.tag && (
+      <ActiveFilters base="/" category={filters.category} channel={filters.channel} tag={filters.tag} region={filters.region} />
+      {!filters.category && (!filters.channel || filters.channel === "all") && !filters.tag && (!filters.region || filters.region === "all") && (
         <div className="pt-1.5 pb-2 text-[12px] text-ink-4 lg:hidden">
           {SITE.tagline}
         </div>
@@ -69,6 +70,11 @@ export default function Home() {
           {shownTag ? `#${shownTag}` : t("精选", "Top Picks")}
         </h1>
         {!shownTag && <span className="hidden text-[13px] text-ink-4 lg:inline">{SITE.tagline}</span>}
+        {filters.region && filters.region !== "all" && (
+          <span className="hidden items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-ui-caption font-medium text-accent lg:inline-flex">
+            {regionLabel(filters.region)}
+          </span>
+        )}
         {filters.tag && <TagClear base="/" tag={filters.tag} />}
       </div>
       <div className="mb-5 mt-4 hidden items-center justify-between gap-4 lg:flex">

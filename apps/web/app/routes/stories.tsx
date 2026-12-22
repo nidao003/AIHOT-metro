@@ -1,17 +1,20 @@
 import { data, redirect, useLoaderData, useNavigation } from "react-router";
 import type { Route } from "./+types/stories";
 import type { StoriesArchiveResponse, StoryArchiveEntry } from "@aihot/contracts/site";
+import { regionLabel, type RegionKey } from "@aihot/contracts/regions";
 import { shortAddresses } from "@aihot/contracts/addresses";
 import { topicName } from "@aihot/contracts/taxonomy";
 import { SITE, subjectAfter, withSubject } from "@aihot/site";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
-import { breadcrumbLd, pageMeta, storiesArchiveLd, titled } from "../lib/seo";
+import { breadcrumbLd, listPath, pageMeta, readRegion, storiesArchiveLd, titled, withRegion } from "../lib/seo";
 import { formatCount, monthDayTime } from "../lib/format";
 import { Pagination } from "../features/feed/DayList";
 import { IntentLink } from "../components/ui/IntentLink";
 import { Badge } from "../components/ui/Badge";
 import { EmptyState } from "../components/ui/Page";
+import { IconClose } from "../components/icons";
+import { Link } from "../lib/link";
 import { BackLink } from "../components/shell/BackLink";
 import { PhoneBar } from "../components/shell/PhoneBar";
 import { navUp } from "../components/shell/nav";
@@ -30,14 +33,16 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw data({ message: "not_found" }, { status: 404 });
   }
   const locale = localeOf(pagePathname(request));
-  const pageAt = (p: string) => localizePath(p === "1" ? "/stories" : `/stories/page/${p}`, locale);
+  const region = readRegion(new URL(request.url).searchParams);
+  const regParam = region === "all" ? null : region;
+  const pageAt = (p: string) => localizePath(listPath(p === "1" ? "/stories" : `/stories/page/${p}`, { region: regParam }), locale);
   if (params.page === "1") throw redirect(pageAt("1"), 308);
-  const archive = await loadOr404<StoriesArchiveResponse>(apiIn(`/stories?page=${page}`, locale), {
+  const archive = await loadOr404<StoriesArchiveResponse>(listPath(apiIn("/stories", locale), { page, region: regParam }), {
     responseHeaders: upstream,
     signal: request.signal,
     merged: pageAt,
   });
-  return cachedPage(page > 1 ? 60 : 300, { data: archive }, upstream);
+  return cachedPage(page > 1 ? 60 : 300, { data: archive, region }, upstream);
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
@@ -45,8 +50,9 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   const t = translator(locale);
   if (!loaderData) return [{ title: titled(t("事件档案", "Stories archive")) }, { name: "robots", content: "noindex" }];
   const archive = loaderData.data;
+  const region = loaderData.region;
   const { page, total, entries, latestAt } = archive;
-  const path = page > 1 ? `/stories/page/${page}` : "/stories";
+  const path = listPath(page > 1 ? `/stories/page/${page}` : "/stories", { region: region === "all" ? null : region });
   const pageTitle = page > 1
     ? t(`${withSubject("事件档案")} · 第 ${page} 页`, `${SITE.subject} Stories Archive · Page ${page}`)
     : t(`${withSubject("事件档案")}：多信源追踪与完整时间线`, `${SITE.subject} Stories Archive: Multi-Source Events & Timelines`);
@@ -71,8 +77,8 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
     title: pageTitle,
     description,
     path,
-    noindex: page > 1,
-    jsonLd: page > 1
+    noindex: page > 1 || region !== "all",
+    jsonLd: page > 1 || region !== "all"
       ? crumbs
       : [
           storiesArchiveLd({
@@ -88,7 +94,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   });
 }
 
-function StoryArchiveCard({ entry }: { entry: StoryArchiveEntry }) {
+function StoryArchiveCard({ entry, region }: { entry: StoryArchiveEntry; region: RegionKey }) {
   const t = useT();
   const locale = useLocale();
   return (
@@ -137,7 +143,7 @@ function StoryArchiveCard({ entry }: { entry: StoryArchiveEntry }) {
             <IntentLink
               key={topic.slug}
               viewTransition
-              to={`/topics/${topic.slug}`}
+              to={withRegion(`/topics/${topic.slug}`, region)}
               className="inline-flex min-h-7 items-center rounded-full border border-line bg-bg-sunk/70 px-2.5 py-0.5 text-ui-caption text-ink-3 transition-colors hover:border-accent/40 hover:text-accent"
             >
               {topicName(topic.slug, topic.name, locale)}
@@ -151,23 +157,31 @@ function StoryArchiveCard({ entry }: { entry: StoryArchiveEntry }) {
 
 export default function StoriesArchivePage() {
   const t = useT();
-  const { data: archive } = useLoaderData<typeof loader>();
+  const { data: archive, region } = useLoaderData<typeof loader>();
   const { entries, page, pageCount, pageSize, total, latestAt } = archive;
-  const href = (p: number) => (p <= 1 ? "/stories" : `/stories/page/${p}`);
+  const href = (p: number) => withRegion(p <= 1 ? "/stories" : `/stories/page/${p}`, region);
+  const hotHref = withRegion("/hot", region);
+  const filteredRegion = region !== "all";
   const first = (page - 1) * pageSize + 1;
   const last = first + entries.length - 1;
   const navigation = useNavigation();
   const paging = navigation.state === "loading" && !!navigation.location && pagePath(navigation.location.pathname).startsWith("/stories");
   return (
     <div className="pb-10">
-      <PhoneBar back={{ to: "/hot", label: t("热点", "Trending") }} title={t("事件档案", "Stories")} />
-      <BackLink to="/hot" label={t("返回热点榜", "Back to Trending")} showPrevious={false} />
+      <PhoneBar back={{ to: hotHref, label: t("热点", "Trending") }} title={t("事件档案", "Stories")} />
+      <BackLink to={hotHref} label={t("返回热点榜", "Back to Trending")} showPrevious={false} />
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-5 pt-3 lg:pt-1">
         <div className="min-w-0 max-w-[760px]">
           <p className="text-ui-caption font-semibold tracking-[0.08em] text-accent">{t("多信源事件归档", "Multi-source event archive")}</p>
           <h1 data-page-title="" className="mt-1.5 text-ui-heading-lg font-bold leading-[1.3] tracking-[-0.01em] text-ink lg:text-ui-title-2">
             {t(withSubject("事件档案"), `${SITE.subject} Stories`)}
           </h1>
+          {filteredRegion && (
+            <Link to="/stories" rel="nofollow" className="mt-2 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-ui-caption font-medium text-accent hover:opacity-80">
+              <span>{regionLabel(region)}</span>
+              <IconClose size={12} strokeWidth={2} />
+            </Link>
+          )}
           <p className="mt-1.5 text-pretty text-ui-label-lg leading-relaxed text-ink-3">
             {t(
               <>
@@ -209,7 +223,7 @@ export default function StoriesArchivePage() {
         ) : (
           <ol className="card divide-y divide-line-soft overflow-hidden">
             {entries.map((entry) => (
-              <StoryArchiveCard key={entry.publicId} entry={entry} />
+              <StoryArchiveCard key={entry.publicId} entry={entry} region={region} />
             ))}
           </ol>
         )}

@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { ENGLISH } from "@aihot/contracts/english";
+import { matchesRegion } from "@aihot/contracts/regions";
 import { CATEGORY_KEYS, toPublicApiCategory, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
 import type { TimelineFilters } from "@aihot/contracts/site";
 import { config } from "../config.ts";
@@ -149,6 +150,7 @@ function hasWordBoundedSubstring(haystack: Buffer, { bytes, asciiAlnum }: TermCh
 }
 
 const encodeTags = (tags: readonly string[] | null | undefined) => (tags?.length ? `\0${tags.join("\0")}\0` : "");
+const decodeTags = (encoded: string) => (encoded.length > 2 ? encoded.slice(1, -1).split("\0") : []);
 const hasTag = (encoded: string, tag: string) => encoded.length > 0 && encoded.includes(`\0${tag}\0`);
 const compileTerms = (rawTerms: readonly string[]) => rawTerms.map((text) => {
   const bytes = Buffer.from(text);
@@ -1141,6 +1143,9 @@ function matchesTimelineFilters(t1: ReadonlySet<string>, pub: DocRow, f: Timelin
     if (f.channel === "firstParty") { if (!t1.has(pub.source_id)) return false; }
     else if (pub.channel !== f.channel) return false;
   }
+  if (f.region && f.region !== "all" && !matchesRegion(f.region, pub.source_id, decodeTags(pub.tags), pub.title_lower)) {
+    return false;
+  }
   return (!f.category || pub.category === f.category) && (!f.tag || hasTag(pub.tags, f.tag));
 }
 
@@ -1268,6 +1273,7 @@ async function searchPoolCorpus(c: DiskCorpus, opts: Parameters<typeof searchPoo
       else if (curBase === null || compareTimeDesc(deltas[di]!, curBase) < 0) { pub = deltas[di++]!; }
       else { pub = curBase; curBase = await nextBase(); }
       if (opts.filters.tag && !hasTag(pub.tags, opts.filters.tag)) continue;
+      if (opts.filters.region && opts.filters.region !== "all" && !matchesRegion(opts.filters.region, pub.source_id, decodeTags(pub.tags), pub.title_lower)) continue;
       const hasSubject = opts.entityTag !== null && hasTag(pub.tags, opts.entityTag);
       let pageHit = hasSubject, countHit = hasSubject;
       if (!hasSubject) {
@@ -1287,6 +1293,7 @@ async function searchPoolCorpus(c: DiskCorpus, opts: Parameters<typeof searchPoo
   const scored: Array<{ id: string; rel: number; tie: number; timelineAtMs: number }> = [];
   const evaluate = (pub: DocRow, bodyMatches?: readonly number[]) => {
     if (opts.filters.tag && !hasTag(pub.tags, opts.filters.tag)) return;
+    if (opts.filters.region && opts.filters.region !== "all" && !matchesRegion(opts.filters.region, pub.source_id, decodeTags(pub.tags), pub.title_lower)) return;
     const hasSubject = opts.entityTag !== null && hasTag(pub.tags, opts.entityTag);
     if (pub.has_pool !== 1 && !hasSubject) return;
     const enTitle = resolveEn(c, ov.enOverrides, ov.allowedOverride, pub.title_zh_hash, pub.en_title, pub.en_title_orig, pub.en_title_allowed);

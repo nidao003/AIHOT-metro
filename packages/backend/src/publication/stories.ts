@@ -1,6 +1,7 @@
 // Stories (events) and the hot ranking through the public read layer. The website sees heat values;
 // v1 and MCP only see ranks and counts.
 import { STORY_INDEX_MIN_SOURCES, type HeatPoint, type HotResponse, type StoriesArchiveResponse, type StoryArchiveEntry, type StoryDetail, type StoryReportView, type TopicLink } from "@aihot/contracts/site";
+import type { RegionKey } from "@aihot/contracts/regions";
 import { SITE } from "@aihot/site";
 import { sql } from "../db.ts";
 import { survivingStory } from "../events/identity.ts";
@@ -13,10 +14,10 @@ import { relatedEvidence, RELATED_MIN_REPORTS } from "../events/related.ts";
 import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeIdentity } from "./representative.ts";
 import { compositeCondition, evidenceCondition, listedCondition, storyReportCondition } from "./scope.ts";
 import { publicSourceName } from "./rules.ts";
-import { latestHotRanking, rankingParticipants } from "./hot.ts";
+import { latestHotRanking, matchingStoryIdsForRegion, rankingParticipants } from "./hot.ts";
 import { storyOriginSummaries, storyTexts, type StoryText } from "./story-text.ts";
 import { topicsOfStoryFromReports } from "./topics.ts";
-import { COVER_IMAGE_JOIN } from "./items.ts";
+import { COVER_IMAGE_JOIN, regionCondition } from "./items.ts";
 import { mentionsIn } from "./mentions.ts";
 import { itemUrl, storyUrl, v1StoryApiUrl } from "./links.ts";
 
@@ -283,7 +284,7 @@ export interface StoryArchiveIndexRow {
   latestAt: Date | null;
 }
 
-async function readStoriesArchiveIndex(now: Date): Promise<StoryArchiveIndexRow[]> {
+async function readStoriesArchiveIndex(now: Date, region?: RegionKey): Promise<StoryArchiveIndexRow[]> {
   const rows = await sql<{
     id: number;
     public_id: string;
@@ -309,7 +310,7 @@ async function readStoriesArchiveIndex(now: Date): Promise<StoryArchiveIndexRow[
     ) members ON true
     WHERE st.merged_into IS NULL AND EXISTS (
       SELECT 1 FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
-      WHERE f.story_id = st.id AND ${evidenceCondition()} AND ${listedCondition(now)})
+      WHERE f.story_id = st.id AND ${evidenceCondition()} AND ${listedCondition(now)} ${regionCondition(region)})
       AND members.sources >= ${STORY_INDEX_MIN_SOURCES}
     ORDER BY coalesce(members.latest_at, st.latest_at) DESC NULLS LAST, st.id DESC`;
   return rows.map((r) => ({
@@ -323,13 +324,16 @@ async function readStoriesArchiveIndex(now: Date): Promise<StoryArchiveIndexRow[
   }));
 }
 
-const storiesArchiveIndex = cached(() => readStoriesArchiveIndex(new Date()), {
-  freshMs: 60_000, maxStaleMs: 180_000, listenHealthy: isCacheNotifyConnected,
-});
+const storiesArchiveIndex = cachedByKey(
+  (region: RegionKey) => region,
+  (region) => readStoriesArchiveIndex(new Date(), region === "all" ? undefined : region),
+  { freshMs: 60_000, maxStaleMs: 180_000, maxKeys: 60, listenHealthy: isCacheNotifyConnected },
+);
 
 /** Indexable multi-source stories ordered newest first; reads afresh when a clock is supplied. */
-export function getStoriesArchiveIndex(now?: Date): Promise<StoryArchiveIndexRow[]> {
-  return now ? readStoriesArchiveIndex(now) : storiesArchiveIndex.get();
+export function getStoriesArchiveIndex(now?: Date, region?: RegionKey): Promise<StoryArchiveIndexRow[]> {
+  const key: RegionKey = region && region !== "all" ? region : "all";
+  return now ? readStoriesArchiveIndex(now, key === "all" ? undefined : key) : storiesArchiveIndex(key);
 }
 
 const ARCHIVE_STORY_TOPICS = 3;
@@ -358,9 +362,9 @@ export function archiveStoryStatus(latestAt: Date | null, now: number): "active"
 }
 
 /** Browseable paginated archive of indexable multi-source stories (Chinese edition). */
-export async function loadStoriesArchive(page: number, now?: Date): Promise<StoriesArchiveResponse | null> {
+export async function loadStoriesArchive(page: number, now?: Date, region?: RegionKey): Promise<StoriesArchiveResponse | null> {
   if (!Number.isInteger(page) || page < 1) return null;
-  const rows = await getStoriesArchiveIndex(now);
+  const rows = await getStoriesArchiveIndex(now, region);
   const pageCount = Math.max(1, Math.ceil(rows.length / STORIES_ARCHIVE_PAGE_SIZE));
   if (page > pageCount) return null;
   const at = now ?? new Date();
@@ -401,26 +405,30 @@ export async function loadStoriesArchive(page: number, now?: Date): Promise<Stor
 }
 
 /** Last page of the Chinese multi-source stories archive (always >= 1). */
-export async function storiesArchiveLastPage(now?: Date): Promise<number> {
-  const rows = await getStoriesArchiveIndex(now);
+export async function storiesArchiveLastPage(now?: Date, region?: RegionKey): Promise<number> {
+  const rows = await getStoriesArchiveIndex(now, region);
   return Math.max(1, Math.ceil(rows.length / STORIES_ARCHIVE_PAGE_SIZE));
 }
 
 /** `clip`: English pages clip after translating (publication/english.ts hot). */
-export async function loadHot(clip: (text: string | null) => string | null = cardText, knownRanking?: HotRanking): Promise<HotResponse> {
+export async function loadHot(clip: (text: string | null) => string | null = cardText, knownRanking?: HotRanking, region?: RegionKey): Promise<HotResponse> {
   const ranking = knownRanking ?? await latestHotRanking();
   if (!ranking) return { computedAt: null, windowHours: 48, entries: [] };
+  const activeRegion = region && region !== "all" ? region : null;
+  const allowedIds = activeRegion ? await matchingStoryIdsForRegion(ranking.entries.map((e) => e.storyId), activeRegion) : null;
+  const filteredEntries = allowedIds ? ranking.entries.filter((e) => allowedIds.has(e.storyId)) : ranking.entries;
+  if (filteredEntries.length === 0) return { computedAt: ranking.computedAt, windowHours: 48, entries: [] };
   const at = new Date(ranking.computedAt);
   const [sparks, covers, participants, texts] = await Promise.all([
     sparklines(
-      ranking.entries.map((e) => e.storyId),
+      filteredEntries.map((e) => e.storyId),
       at,
     ),
     hotCovers(ranking),
     rankingParticipants(ranking),
     hotTexts(ranking),
   ]);
-  const fallbackIds = ranking.entries
+  const fallbackIds = filteredEntries
     .filter((e) => {
       const text = texts.get(e.storyId);
       return !text?.digest && !text?.summary && !!e.representativeItemId;
@@ -440,13 +448,13 @@ export async function loadHot(clip: (text: string | null) => string | null = car
   return {
     computedAt: ranking.computedAt,
     windowHours: 48,
-    entries: ranking.entries.map((e) => {
+    entries: filteredEntries.map((e, i) => {
       const picture = covers.get(e.storyId);
       const coverUrl = picture ? proxiedImage(picture.url, "full") : null;
       const text = texts.get(e.storyId);
       const fallbackSummary = e.representativeItemId ? repSummaries.get(e.representativeItemId) ?? null : null;
       return {
-        rank: e.rank,
+        rank: activeRegion ? i + 1 : e.rank,
         story: { publicId: e.storyPublicId, title: e.title },
         heat: e.heat,
         trend: e.trend,

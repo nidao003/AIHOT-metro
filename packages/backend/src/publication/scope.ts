@@ -3,6 +3,7 @@
 // evidence, `fact_articles fa`); no other module spells visibility, the release time or the composite
 // rule in SQL, and grouping takes the composite rule from here too. What a publication holds is
 // derived once, at publish time, by publish.ts and rules.ts.
+import { OVERSEAS_SOURCE_ID_REGEX_SQL } from "@aihot/contracts/regions";
 import { SELECTION } from "@aihot/industry/selection";
 import { sql } from "../db.ts";
 import { independentSelectedSources } from './rules.ts';
@@ -30,7 +31,7 @@ export function listedCondition(now: Date) {
  * the industry's browse floor; searches reach every listed item. An unscored item (the model declined to score it) stays, as it does in the pool.
  */
 export function browsedCondition(now: Date) {
-  return sql`${listedCondition(now)} AND (p.score IS NULL OR p.score >= ${SELECTION.browseFloor})`;
+  return sql`${listedCondition(now)} AND (p.score IS NULL OR p.score >= ${SELECTION.browseFloor} OR (p.score >= ${SELECTION.overseasBrowseFloor} AND p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}))`;
 }
 
 /** Story reports include older editorial material outside the pool, but never withdrawn or not yet released content. */

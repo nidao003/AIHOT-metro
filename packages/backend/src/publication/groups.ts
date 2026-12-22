@@ -3,9 +3,10 @@
 import { isCacheNotifyConnected, matchesCacheScope, registerLocalCacheInvalidator } from "../lib/cache-notify.ts";
 import { cachedByKey } from "../lib/cache.ts";
 import type { CategoryKey, ChannelKey } from "@aihot/contracts/taxonomy";
+import type { RegionKey } from "@aihot/contracts/regions";
 import type { GroupReportsResponse } from "@aihot/contracts/site";
 import { sql } from "../db.ts";
-import { categoryCondition, channelCondition, tagCondition } from "./items.ts";
+import { categoryCondition, channelCondition, regionCondition, tagCondition } from "./items.ts";
 import { evidenceCondition, listedCondition } from "./scope.ts";
 import { publicSourceName } from "./rules.ts";
 
@@ -16,6 +17,7 @@ export interface GroupReportsQuery {
   channel: ChannelKey;
   category: CategoryKey | null;
   tag: string | null;
+  region?: RegionKey;
 }
 
 /** A fact has a few dozen reports at most; the cap only bounds an odd one. */
@@ -28,7 +30,7 @@ export async function loadGroupReports(q: GroupReportsQuery, now?: Date): Promis
   return now ? read(q, now) : current(q);
 }
 
-const current = cachedByKey((id: GroupReportsQuery) => JSON.stringify([id.factPublicId, id.also ?? [], id.channel, id.category, id.tag]), (id) => read(id, new Date()), {
+const current = cachedByKey((id: GroupReportsQuery) => JSON.stringify([id.factPublicId, id.also ?? [], id.channel, id.category, id.tag, id.region && id.region !== "all" ? id.region : null]), (id) => read(id, new Date()), {
   freshMs: 60_000, maxStaleMs: 120_000, maxKeys: 500, listenHealthy: isCacheNotifyConnected, requireListen: true,
 });
 
@@ -44,7 +46,7 @@ async function read(q: GroupReportsQuery, now: Date): Promise<GroupReportsRespon
     FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
     JOIN sources s ON s.id = p.source_id
     WHERE f.public_id IN ${sql([q.factPublicId, ...(q.also ?? [])])} AND ${evidenceCondition()} AND ${listedCondition(now)}
-      ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(q.tag)}
+      ${channelCondition(q.channel)} ${categoryCondition(q.category)} ${tagCondition(q.tag)} ${regionCondition(q.region)}
     ORDER BY p.timeline_at DESC, p.article_id ASC
     LIMIT ${MAX_REPORTS}`;
   if (members.length === 0) return null;

@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ENGLISH, needsEnglish, readingApi, READER_LANGUAGES, WAITING_ENGLISH_SECONDS } from "@aihot/contracts/english";
 import type { Locale } from "@aihot/contracts/i18n";
 import { ARTICLE_ID_PATTERN, isCategoryKey, isChannelKey, type CategoryKey } from "@aihot/contracts/taxonomy";
+import { isRegionKey, type RegionKey } from "@aihot/contracts/regions";
 import { isReportKey, isReportKind, type ReportIndexResponse, type ReportLatestPage, type ReportNavigationResponse } from "@aihot/contracts/reports";
 import { STORY_INDEX_MIN_SOURCES, type SearchSuggestions, type SiteContact, type TimelineFilters } from "@aihot/contracts/site";
 import { monthRange } from "@aihot/contracts/time";
@@ -50,13 +51,21 @@ export function siteHandler(fn: Handler): Handler {
   };
 }
 
+function parseRegion(q: Record<string, string>): RegionKey | undefined {
+  const raw = q.region;
+  if (raw === undefined || raw === "" || raw === "all") return undefined;
+  if (!isRegionKey(raw)) throw new BadRequest("invalid region");
+  return raw;
+}
+
 function parseFilters(q: Record<string, string>): TimelineFilters {
   const channel = q.channel ?? "all";
   if (!isChannelKey(channel)) throw new BadRequest("invalid channel");
   const category = q.category ?? null;
   if (category !== null && !isCategoryKey(category)) throw new BadRequest("invalid category");
   const tag = q.tag?.trim() ? q.tag.trim().slice(0, 60) : null;
-  return { channel, category: category as CategoryKey | null, tag };
+  const region = parseRegion(q);
+  return { channel, category: category as CategoryKey | null, tag, ...(region ? { region } : {}) };
 }
 
 
@@ -109,7 +118,7 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
     const unfiltered = filters.channel === "all" && !filters.category && !filters.tag && !q.cursor;
     const [data, hot] = await Promise.all([
       loadTimeline({ ...filters, cursor: q.cursor || null, limit }),
-      unfiltered ? loadHotStrip() : null,
+      unfiltered ? loadHotStrip(filters.region) : null,
     ]);
     // Any cache in front and the home page built from this answer share one absolute deadline.
     reply.header("X-Accel-Expires", `@${Math.floor(Date.now() / 1000) + 60}`);
@@ -203,7 +212,8 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
   }));
 
   app.get(`${base}/topics`, siteHandler(async (req, reply) => {
-    return send(req, reply, await listTopicSummaries(), english.topics, { etagPrefix: "topics", cacheControl: "public, max-age=300, s-maxage=300" });
+    const region = parseRegion(looseQuery(req));
+    return send(req, reply, await listTopicSummaries(region), english.topics, { etagPrefix: "topics", cacheControl: "public, max-age=300, s-maxage=300" });
   }));
 
   app.get(`${base}/search/suggestions`, siteHandler(async (req, reply) => {
@@ -213,14 +223,17 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
 
   app.get(`${base}/topics/:slug`, siteHandler(async (req, reply) => {
     const slug = (req.params as { slug: string }).slug;
-    const page = Number(looseQuery(req).page ?? 1);
-    const data = await loadTopicPage(slug, page);
+    const q = looseQuery(req);
+    const region = parseRegion(q);
+    const page = Number(q.page ?? 1);
+    const data = await loadTopicPage(slug, page, undefined, region);
     if (!data) {
       // A page past the end, as a topic's pages shrink, leads to its last page for now (307): the page comes
       // back as the topic grows. The web page follows, as it follows a merged story for good (308).
-      const last = Number.isInteger(page) && page > 1 ? await topicLastPage(slug) : null;
+      const last = Number.isInteger(page) && page > 1 ? await topicLastPage(slug, undefined, region) : null;
       if (last !== null && page > last) {
-        return reply.code(307).header("Location", `${base}/topics/${encodeURIComponent(slug)}?page=${last}`).header("Cache-Control", "public, max-age=60").send({ mergedInto: String(last) });
+        const regQ = region ? `&region=${encodeURIComponent(region)}` : "";
+        return reply.code(307).header("Location", `${base}/topics/${encodeURIComponent(slug)}?page=${last}${regQ}`).header("Cache-Control", "public, max-age=60").send({ mergedInto: String(last) });
       }
       return sendProblem(req, reply, { status: 404, code: "not_found", detail: "topic page not found", cacheControl: "public, max-age=60" });
     }
@@ -231,22 +244,26 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
   }));
 
   app.get(`${base}/hot`, siteHandler(async (req, reply) => {
+    const region = parseRegion(looseQuery(req));
     // English cards are clipped once translated (english.hot): the Chinese is read whole.
-    const data = await loadHot(en ? (text) => text : undefined);
+    const data = await loadHot(en ? (text) => text : undefined, undefined, region);
     return send(req, reply, data, english.hot, { etagPrefix: "hot", cacheControl: "public, max-age=30, s-maxage=30" });
   }));
 
   app.get(`${base}/stories`, siteHandler(async (req, reply) => {
-    const raw = looseQuery(req).page ?? "1";
+    const q = looseQuery(req);
+    const region = parseRegion(q);
+    const raw = q.page ?? "1";
     const page = /^\d+$/.test(raw) ? Number(raw) : NaN;
     if (!Number.isInteger(page) || page < 1) {
       return sendProblem(req, reply, { status: 404, code: "not_found", detail: "stories page not found", cacheControl: "public, max-age=60" });
     }
-    const data = en ? await english.loadStoriesArchiveEn(page) : await loadStoriesArchive(page);
+    const data = en ? await english.loadStoriesArchiveEn(page) : await loadStoriesArchive(page, undefined, region);
     if (!data) {
-      const last = en ? await english.storiesArchiveLastPageEn() : await storiesArchiveLastPage();
+      const last = en ? await english.storiesArchiveLastPageEn() : await storiesArchiveLastPage(undefined, region);
       if (page > last) {
-        return reply.code(307).header("Location", `${base}/stories?page=${last}`).header("Cache-Control", "public, max-age=60").send({ mergedInto: String(last) });
+        const regQ = region ? `&region=${encodeURIComponent(region)}` : "";
+        return reply.code(307).header("Location", `${base}/stories?page=${last}${regQ}`).header("Cache-Control", "public, max-age=60").send({ mergedInto: String(last) });
       }
       return sendProblem(req, reply, { status: 404, code: "not_found", detail: "stories page not found", cacheControl: "public, max-age=60" });
     }

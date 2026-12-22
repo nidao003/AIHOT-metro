@@ -1,6 +1,7 @@
 // Public read layer, item level. Every exit (site API, v1, RSS, MCP, sitemap) reads
 // items through these columns and views; which rows are public is decided by scope.ts.
 import { CATEGORY_KEYS, toPublicApiCategory, type CategoryKey, type ChannelKey, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
+import { findOverseasCity, OVERSEAS_SOURCE_ID_REGEX_SQL, type RegionKey } from "@aihot/contracts/regions";
 import { STORY_INDEX_MIN_SOURCES, type FeedItemSummary, type ItemSummary, type MediaView, type XPostView } from "@aihot/contracts/site";
 import { itemUrl } from "./links.ts";
 import { POLICY, SITE } from "@aihot/site";
@@ -153,6 +154,36 @@ export function publicCategoryCondition(category: PublicApiCategoryKey | null | 
 export function tagCondition(tag: string | null | undefined) {
   if (!tag) return sql``;
   return sql`AND p.tags @> ${[tag]}::text[]`;
+}
+
+/**
+ * Region SQL filter over `publications p`.
+ * - `"all"` / empty: no filter.
+ * - `"overseas"`: `p.source_id` matches `OVERSEAS_SOURCE_ID_REGEX_SQL`.
+ * - `"cn"`: `p.source_id` does NOT match `OVERSEAS_SOURCE_ID_REGEX_SQL` (includes HK/MO/TW).
+ * - single city slug: dedicated `sourceIds` OR (overseas source AND matching tags or title/original_title regex).
+ */
+export function regionCondition(region: RegionKey | null | undefined) {
+  if (!region || region === "all") return sql``;
+  if (region === "overseas") return sql`AND p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}`;
+  if (region === "cn") return sql`AND p.source_id !~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}`;
+  const city = findOverseasCity(region);
+  if (!city) return sql``;
+  const parts = [];
+  if (city.sourceIds.length > 0) parts.push(sql`p.source_id = ANY(${[...city.sourceIds]}::text[])`);
+  const cross: ReturnType<typeof sql>[] = [];
+  if (city.tags && city.tags.length > 0) cross.push(sql`p.tags && ${[...city.tags]}::text[]`);
+  if (city.titlePattern) {
+    cross.push(sql`p.title ~* ${city.titlePattern}`);
+    cross.push(sql`coalesce(p.original_title, '') ~* ${city.titlePattern}`);
+  }
+  if (cross.length > 0) {
+    const crossOr = cross.reduce((acc, cur) => sql`${acc} OR ${cur}`);
+    parts.push(sql`(p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL} AND (${crossOr}))`);
+  }
+  if (parts.length === 0) return sql`AND false`;
+  const combined = parts.reduce((acc, cur) => sql`${acc} OR ${cur}`);
+  return sql`AND (${combined})`;
 }
 
 function mediaView(m: Record<string, any>, mode: "card" | "thumb" | "full" = "thumb", responsive = false): MediaView | null {

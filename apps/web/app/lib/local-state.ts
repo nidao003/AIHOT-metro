@@ -1,5 +1,6 @@
 // Reader state kept in this browser. Existing readers' keys and saved formats must stay readable as-is.
 import type { StarredItem } from "@aihot/contracts/sync";
+import { normalizeRegion, type RegionKey } from "@aihot/contracts/regions";
 import { ARTICLE_ID_PATTERN } from "@aihot/contracts/taxonomy";
 import { useEffect, useSyncExternalStore } from "react";
 import { beijingDate } from "@aihot/contracts/time";
@@ -17,6 +18,7 @@ export const KEYS = {
   feedbackDraft: "aihot-feedback-draft-v1",
   recentSearches: "aihot-recent-searches",
   englishHint: "aihot-english-hint-dismissed",
+  region: "aihot-region",
 } as const;
 
 const STARRED_LIMIT = 500;
@@ -37,6 +39,7 @@ function onStorage(event: StorageEvent) {
   if (!isLocalStorageEvent(event)) return;
   if (event.key === null || event.key === KEYS.font) unsavedFont = undefined;
   if (event.key === null || event.key === KEYS.unreadOnly) unsavedUnreadOnly = undefined;
+  if (event.key === null || event.key === KEYS.region) unsavedRegion = undefined;
   if (event.key === null) cache.clear();
   else cache.delete(event.key);
   // Clear the snapshot once, before notifying all cards. Each key is parsed at most once.
@@ -62,6 +65,7 @@ const subscribeTheme = subscribeKey(KEYS.theme);
 const subscribeFont = subscribeKey(KEYS.font);
 const subscribeChangelog = subscribeKey(KEYS.changelogSeen);
 const subscribeRecentSearches = subscribeKey(KEYS.recentSearches);
+const subscribeRegion = subscribeKey(KEYS.region);
 
 // Snapshot cache so useSyncExternalStore gets stable references between changes.
 const cache = new Map<string, unknown>();
@@ -245,6 +249,20 @@ export function setUnreadOnly(value: boolean) {
 }
 export function useUnreadOnly(): boolean {
   return useSyncExternalStore(subscribeUnreadOnly, getUnreadOnly, () => false);
+}
+
+// region filter preference (scoped to 精选 / 全部动态 / 主题 / 热点; 日报 stays unfiltered)
+let unsavedRegion: RegionKey | undefined;
+export function getRegion(): RegionKey {
+  return unsavedRegion ?? normalizeRegion(readRaw(KEYS.region));
+}
+export function setRegion(region: RegionKey) {
+  const next = normalizeRegion(region);
+  unsavedRegion = writeRaw(KEYS.region, next === "all" ? null : next) ? undefined : next;
+  emit(KEYS.region);
+}
+export function useRegion(): RegionKey {
+  return useSyncExternalStore(subscribeRegion, getRegion, () => "all");
 }
 
 // appearance

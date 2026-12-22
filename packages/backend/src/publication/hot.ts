@@ -3,10 +3,12 @@
 // the next ranking); the web shows heat values, machine exits only ranks (stories.ts).
 import { isCacheNotifyConnected, matchesCacheScope, registerLocalCacheInvalidator } from "../lib/cache-notify.ts";
 import { HOT_FACE_LIMIT, type HotParticipant, type HotStripEntry } from "@aihot/contracts/site";
+import type { RegionKey } from "@aihot/contracts/regions";
 import { sql } from "../db.ts";
 import { storedHotRanking, tierRank, type HotEntry, type HotRanking } from "../events/hot.ts";
 import { cached, cachedByKey } from "../lib/cache.ts";
 import { proxiedImage, proxiedImageSet } from "../media/imgproxy.ts";
+import { regionCondition } from "./items.ts";
 import { publicSourceName } from "./rules.ts";
 import { evidenceCondition, listedCondition } from "./scope.ts";
 
@@ -104,13 +106,31 @@ async function queryRankingParticipants(ranking: HotRanking) {
   };
 }
 
+/** Story IDs that have at least one listed evidence report matching `region`. */
+export async function matchingStoryIdsForRegion(storyIds: number[], region?: RegionKey, now = new Date()): Promise<Set<number>> {
+  if (!region || region === "all" || storyIds.length === 0) return new Set(storyIds);
+  const rows = await sql<{ story_id: number }[]>`
+    SELECT DISTINCT f.story_id
+    FROM facts f JOIN fact_articles fa ON fa.fact_id = f.id JOIN publications p ON p.article_id = fa.article_id
+    WHERE f.story_id = ANY(${storyIds}::bigint[])
+      AND ${evidenceCondition()} AND ${listedCondition(now)}
+      ${regionCondition(region)}`;
+  return new Set(rows.map((r) => Number(r.story_id)));
+}
+
 /** Home "current hot" strip: 3–5 entries from the same ranking, hidden when there are fewer than 3. */
-export async function loadHotStrip(): Promise<HotStripEntry[] | null> {
+export async function loadHotStrip(region?: RegionKey): Promise<HotStripEntry[] | null> {
   const ranking = await latestHotRanking();
   if (!ranking || ranking.entries.length < 3) return null;
+  let entries = ranking.entries;
+  if (region && region !== "all") {
+    const allowed = await matchingStoryIdsForRegion(entries.map((e) => e.storyId), region);
+    entries = entries.filter((e) => allowed.has(e.storyId));
+    if (entries.length < 3) return null;
+  }
   const participants = await rankingParticipants(ranking);
-  return ranking.entries.slice(0, 5).map((e) => ({
-    rank: e.rank,
+  return entries.slice(0, 5).map((e, i) => ({
+    rank: region && region !== "all" ? i + 1 : e.rank,
     title: e.title,
     heat: e.heat,
     trend: e.trend,

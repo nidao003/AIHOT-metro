@@ -5,7 +5,7 @@ import { beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import { one, sql, type Db } from "../db.ts";
 import { cachedByKey, sharedSearch } from "../lib/cache.ts";
 import {
-  categoryCondition, channelCondition, ITEM_COLUMNS, ITEM_FROM, seatHolders, tagCondition, toFeedItemSummary,
+  categoryCondition, channelCondition, ITEM_COLUMNS, ITEM_FROM, regionCondition, seatHolders, tagCondition, toFeedItemSummary,
   type ItemRow,
 } from "./items.ts";
 import { browsedCondition, listedCondition } from "./scope.ts";
@@ -84,20 +84,22 @@ function queryEntityTag(q: string): string | null {
   return topic ? `entity:${topic.entityId}` : null;
 }
 
+const regionKeyOf = (r: TimelineFilters["region"]) => (r && r !== "all" ? r : null);
+
 /** The listed items under the filters, up to the pages the pool offers. */
 async function listedCount(f: TimelineFilters, now: Date): Promise<number> {
   return Number(one(await sql<{ n: number }[]>`
     SELECT count(*) AS n FROM (SELECT 1 FROM publications p WHERE ${browsedCondition(now)}
-      ${channelCondition(f.channel)} ${categoryCondition(f.category)} ${tagCondition(f.tag)} LIMIT ${POOL_MAX_PAGES * POOL_PAGE_SIZE}) t`).n);
+      ${channelCondition(f.channel)} ${categoryCondition(f.category)} ${tagCondition(f.tag)} ${regionCondition(f.region)} LIMIT ${POOL_MAX_PAGES * POOL_PAGE_SIZE}) t`).n);
 }
 
 /** Without a search the total only sets the page count: it is reused for 30 seconds per filter. */
-const poolTotal = cachedByKey((f: TimelineFilters) => JSON.stringify([f.channel, f.category, f.tag]), (f) => listedCount(f, new Date()), { freshMs: 30_000, maxStaleMs: 60_000, maxKeys: 200, listenHealthy: isCacheNotifyConnected });
+const poolTotal = cachedByKey((f: TimelineFilters) => JSON.stringify([f.channel, f.category, f.tag, regionKeyOf(f.region)]), (f) => listedCount(f, new Date()), { freshMs: 30_000, maxStaleMs: 60_000, maxKeys: 200, listenHealthy: isCacheNotifyConnected });
 
 type PoolMetaQuery = { filters: TimelineFilters; now: Date };
 
 async function readPoolMeta({ filters: f, now }: PoolMetaQuery) {
-  const filters = sql`${channelCondition(f.channel)} ${categoryCondition(f.category)} ${tagCondition(f.tag)}`;
+  const filters = sql`${channelCondition(f.channel)} ${categoryCondition(f.category)} ${tagCondition(f.tag)} ${regionCondition(f.region)}`;
   const today = beijingDate(now);
   return one(await sql<{ today_count: number; updated_at: Date | null }[]>`
     SELECT (SELECT count(*) FROM publications p
@@ -105,7 +107,7 @@ async function readPoolMeta({ filters: f, now }: PoolMetaQuery) {
       (SELECT max(p.updated_at) FROM publications p WHERE p.eligible) AS updated_at`);
 }
 
-const poolMeta = cachedByKey(({ filters: f, now }: PoolMetaQuery) => JSON.stringify([beijingDate(now), f.channel, f.category, f.tag]),
+const poolMeta = cachedByKey(({ filters: f, now }: PoolMetaQuery) => JSON.stringify([beijingDate(now), f.channel, f.category, f.tag, regionKeyOf(f.region)]),
   readPoolMeta, { freshMs: 30_000, maxStaleMs: 60_000, maxKeys: 200, listenHealthy: isCacheNotifyConnected, requireListen: true });
 
 registerLocalCacheInvalidator((scope) => {
@@ -124,7 +126,7 @@ export interface PoolQuery extends TimelineFilters {
 
 // Identical searches share their read before taking search capacity.
 const searchPool = sharedSearch(
-  (q: PoolQuery) => JSON.stringify([q.channel, q.category, q.tag, q.q, q.tab, q.page]),
+  (q: PoolQuery) => JSON.stringify([q.channel, q.category, q.tag, regionKeyOf(q.region), q.q, q.tab, q.page]),
   queryPool, (q) => !!q.q?.trim(),
 );
 
@@ -138,7 +140,7 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   const tab = q && query.tab === "relevance" ? "relevance" : "time";
   const terms = q ? searchTerms(q) : [];
   const entityTag = q ? queryEntityTag(q) : null;
-  const filters = sql`${channelCondition(query.channel)} ${categoryCondition(query.category)} ${tagCondition(query.tag)}`;
+  const filters = sql`${channelCondition(query.channel)} ${categoryCondition(query.category)} ${tagCondition(query.tag)} ${regionCondition(query.region)}`;
   const offset = (page - 1) * POOL_PAGE_SIZE;
   const cap = POOL_MAX_PAGES * POOL_PAGE_SIZE;
 
@@ -161,7 +163,7 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
       terms,
       entityTag,
       tab,
-      filters: { channel: query.channel, category: query.category, tag: query.tag },
+      filters: { channel: query.channel, category: query.category, tag: query.tag, ...(query.region && query.region !== "all" ? { region: query.region } : {}) },
       now,
       offset,
       limit: POOL_PAGE_SIZE,
@@ -185,7 +187,7 @@ async function queryPool(query: PoolQuery, now: Date): Promise<PoolResponse> {
   const holders = await seatHolders(rows, now);
   const items = rows.map((r) => (holders.has(r.id) ? { ...toFeedItemSummary(r), reason: null, sameEvent: holders.get(r.id)! } : toFeedItemSummary(r)));
   return {
-    filters: { channel: query.channel, category: query.category, tag: query.tag, q, tab },
+    filters: { channel: query.channel, category: query.category, tag: query.tag, ...(query.region && query.region !== "all" ? { region: query.region } : {}), q, tab },
     items,
     tagTopics: tagTopics([...new Set(items.flatMap((i) => i.tags))]),
     page,

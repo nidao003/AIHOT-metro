@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Form, useNavigation, useSearchParams } from "react-router";
 import { CATEGORY_KEYS, categoryLabel, channelLabel, displayTagIn, type CategoryKey, type ChannelKey } from "@aihot/contracts/taxonomy";
+import { regionLabel, type RegionKey } from "@aihot/contracts/regions";
 import { SITE } from "@aihot/site";
 import { IconClose, IconFilter, IconSearch } from "../../components/icons";
 import { Presence } from "../../components/ui/Presence";
@@ -10,8 +11,9 @@ import { PillTabs } from "../../components/ui/Tabs";
 import { ChoiceTick, Sheet, sheetChoice } from "../../components/ui/Sheet";
 import { Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { BarButton, PhoneBar } from "../../components/shell/PhoneBar";
+import { RegionSwitch } from "../../components/shell/RegionSwitch";
 import { openSearch } from "../search/SearchOverlay";
-import { feedListPath } from "../../lib/seo";
+import { feedListPath, readRegion } from "../../lib/seo";
 import { Link, useNavigate } from "../../lib/link";
 import { localizePath, pagePath, useLocale, useT, type Locale } from "../../lib/i18n";
 
@@ -89,9 +91,10 @@ export function FeedBar({ base, category, channel }: { base: "/" | "/all"; categ
 
 /** Phones: the bar's filter button and its sheet (the feed bars, and a search's results bar). */
 export function FilterButton({ base, category, channel }: { base: string; category: CategoryKey | null; channel: ChannelKey }) {
+  const [params] = useSearchParams();
   const t = useT();
   const [sheet, setSheet] = useState(false);
-  const filtered = filterKey(category, channel) !== "all";
+  const filtered = filterKey(category, channel) !== "all" || readRegion(params) !== "all";
   return (
     <>
       <BarButton label={filtered ? t("筛选（已选）", "Filter (on)") : t("筛选", "Filter")} on={filtered} onClick={() => setSheet(true)}>
@@ -133,23 +136,34 @@ function FilterSheet({ open, onClose, base, active }: { open: boolean; onClose: 
           );
         })}
       </ul>
+      <div className="mt-2 border-t border-line-soft pt-1">
+        <RegionSwitch variant="row" onPicked={onClose} />
+      </div>
     </Sheet>
   );
 }
 
 /** Phones: the filter and tag in use as chips under the bar; each one clears itself when tapped. */
-export function ActiveFilters({ base, category, channel, tag }: { base: string; category: CategoryKey | null; channel: ChannelKey; tag: string | null }) {
+export function ActiveFilters({ base, category, channel, tag, region }: { base: string; category: CategoryKey | null; channel: ChannelKey; tag: string | null; region?: RegionKey }) {
   const [params] = useSearchParams();
   const t = useT();
   const locale = useLocale();
   const label = channel === "firstParty" ? channelLabel("firstParty", locale) : category ? categoryLabel(category, locale) : null;
   const shownTag = tag ? displayTagIn(tag, locale) : null;
-  if (!label && !tag) return null;
+  const activeRegion = region && region !== "all" ? region : null;
+  if (!label && !tag && !activeRegion) return null;
   const chip = "inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-accent-soft pl-3 pr-2 text-ui-label font-medium text-accent transition-opacity active:opacity-60";
   const clearFilter = feedListPath(base, params, { category: null, channel: null });
   const clearTag = feedListPath(base, params, { tag: null });
+  const clearRegion = feedListPath(base, params, { region: null });
   return (
     <div className="flex flex-wrap gap-2 pb-3 pt-1 lg:hidden">
+      {activeRegion && (
+        <Link to={clearRegion} rel={clearRegion.includes("?") ? "nofollow" : undefined} aria-label={t(`清除地区筛选：${regionLabel(activeRegion)}`, `Clear region: ${regionLabel(activeRegion)}`)} className={chip}>
+          <span className="truncate">{regionLabel(activeRegion)}</span>
+          <IconClose size={14} strokeWidth={2} className="shrink-0" />
+        </Link>
+      )}
       {label && (
         <Link to={clearFilter} rel={clearFilter.includes("?") ? "nofollow" : undefined} aria-label={t(`取消筛选：${label}`, `Clear filter: ${label}`)} className={chip}>
           {t(<>只看{label}</>, <>{label} only</>)}

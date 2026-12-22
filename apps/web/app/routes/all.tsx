@@ -3,6 +3,7 @@ import { redirect, useLoaderData, useNavigation, useSearchParams } from "react-r
 import type { Route } from "./+types/all";
 import type { PoolResponse } from "@aihot/contracts/site";
 import { displayTagIn } from "@aihot/contracts/taxonomy";
+import { regionLabel } from "@aihot/contracts/regions";
 import { SEO_TITLES, SITE, subjectAfter } from "@aihot/site";
 import { ENGLISH } from "@aihot/contracts/english";
 import { beijingTime } from "@aihot/contracts/time";
@@ -88,13 +89,13 @@ export default function AllPage() {
   const locale = useLocale();
   const f = data.filters;
   const busy = navigation.state === "loading" && !!navigation.location && pagePath(navigation.location.pathname) === "/all";
-  const { channel, category } = filterParams(f);
+  const { channel, category, region } = filterParams(f);
   // A new search from here keeps the list's filter and, for a search, the chosen order (as the phone search does).
-  const keep = { channel, category, tab: f.q && params.get("tab") === "relevance" ? "relevance" : null };
+  const keep = { channel, category, region, tab: f.q && params.get("tab") === "relevance" ? "relevance" : null };
   const searchTabHref = (tab: "time" | "relevance") => feedListPath("/all", params, { tab: tab === "relevance" ? tab : null });
   const shownTag = f.tag ? displayTagIn(f.tag, locale) : null;
-  const filtered = f.channel !== "all" || !!f.category || !!f.tag;
-  const clearFilters = feedListPath("/all", params, { category: null, channel: null, tag: null });
+  const filtered = f.channel !== "all" || !!f.category || !!f.tag || !!region;
+  const clearFilters = feedListPath("/all", params, { category: null, channel: null, tag: null, region: null });
   const title = f.q ? t(`搜索“${f.q}”`, `Search: “${f.q}”`) : f.tag ? (shownTag ? `#${shownTag}` : t("标签筛选", "Tag filter")) : null;
   const updated = data.freshness && beijingTime(data.freshness);
   const found = data.total >= 2000 ? t("2000+", "2,000+") : formatCount(data.total, locale);
@@ -124,8 +125,8 @@ export default function AllPage() {
       ) : (
         <FeedBar base="/all" category={f.category} channel={f.channel} />
       )}
-      <ActiveFilters base="/all" category={f.category} channel={f.channel} tag={f.tag} />
-      {!f.category && (!f.channel || f.channel === "all") && !f.tag && !f.q && (
+      <ActiveFilters base="/all" category={f.category} channel={f.channel} tag={f.tag} region={f.region} />
+      {!f.category && (!f.channel || f.channel === "all") && !f.tag && !f.q && !region && (
         <div className="pt-1.5 pb-2 text-[12px] text-ink-4 lg:hidden">
           {SITE.tagline}
         </div>
@@ -135,6 +136,11 @@ export default function AllPage() {
       <div className="lg:flex lg:items-baseline lg:gap-3">
         <h1 className="sr-only lg:not-sr-only lg:text-ui-heading-lg lg:font-semibold lg:leading-[1.3] lg:text-ink">{title ?? t(ALL_TITLE)}</h1>
         {!f.q && !f.tag && <span className="hidden text-[13px] text-ink-4 lg:inline">{SITE.tagline}</span>}
+        {region && (
+          <span className="hidden items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-ui-caption font-medium text-accent lg:inline-flex">
+            {regionLabel(region)}
+          </span>
+        )}
         {f.tag && !f.q && <TagClear base="/all" tag={f.tag} />}
       </div>
       <div className="mb-5 mt-4 hidden items-center justify-between gap-4 lg:flex">

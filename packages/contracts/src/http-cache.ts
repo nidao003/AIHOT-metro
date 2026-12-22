@@ -220,11 +220,12 @@ export function shouldEvictPath(pathname: string, scope: string): boolean {
 }
 
 const QUERYLESS_FILES = /^\/(?:robots\.txt|manifest\.webmanifest|openapi-v1\.json|openapi\.yaml|(?:en\/)?llms\.txt|sitemap\.xml|favicon\.ico|icon\.png|apple-icon\.png|aihot-logo\.svg|(?:en\/)?free-tokens\.md|\.well-known\/(?:security\.txt|ai-plugin\.json|skills\/index\.json)|(?:en\/)?feed\.xml|(?:en\/)?feed\/.*|(?:en\/)?leaderboard(?:\/.*)?\.md|(?:aihot-skill|sitemaps|contact)\/.*)$/;
-const SITE_QUERYLESS = /^\/(?:meta|contact|stats|changelog|topics|hot|free-tokens(?:\/ended)?|search\/suggestions|leaderboard(?:\/.+)?|items\/(?!availability$)[^/]+(?:\/original)?|stories\/[^/]+(?:\/followups)?|reports\/.+)$/;
-const HOME_PARAMS = new Set(["channel", "category", "tag", "q"]);
+const SITE_QUERYLESS = /^\/(?:meta|contact|stats|changelog|free-tokens(?:\/ended)?|search\/suggestions|leaderboard(?:\/.+)?|items\/(?!availability$)[^/]+(?:\/original)?|stories\/[^/]+(?:\/followups)?|reports\/.+)$/;
+const REGION_PARAM = new Set(["region"]);
+const PAGE_REGION_PARAMS = new Set(["page", "region"]);
+const HOME_PARAMS = new Set(["channel", "category", "tag", "q", "region"]);
 const POOL_PARAMS = new Set([...HOME_PARAMS, "tab", "page"]);
-const TIMELINE_PARAMS = new Set(["channel", "category", "tag", "limit", "cursor"]);
-const PAGE_PARAM = new Set(["page"]);
+const TIMELINE_PARAMS = new Set(["channel", "category", "tag", "region", "limit", "cursor"]);
 const TRACKING_PARAM = /^(?:utm_.*|fbclid|gclid|spm|from|ref|_routes)$/i;
 
 function sortedKey(path: string, params: URLSearchParams, allow?: Set<string>, dropTracking = false): string {
@@ -249,7 +250,8 @@ export function originCacheKey(path: string, search: string): string | null {
     if (SITE_QUERYLESS.test(route)) return path;
     if (route === "/timeline") return sortedKey(path, params, TIMELINE_PARAMS);
     if (route === "/pool") return sortedKey(path, params, POOL_PARAMS);
-    if (route === "/stories" || /^\/topics\/[^/]+$/.test(route)) return sortedKey(path, params, PAGE_PARAM);
+    if (route === "/hot" || route === "/topics") return sortedKey(path, params, REGION_PARAM);
+    if (route === "/stories" || /^\/topics\/[^/]+$/.test(route)) return sortedKey(path, params, PAGE_REGION_PARAMS);
   }
   if (new Set(params.keys()).size !== params.size) return path + search;
   return sortedKey(path, params);
@@ -258,8 +260,14 @@ export function originCacheKey(path: string, search: string): string | null {
 export function pageCacheKey(path: string, search: string): string {
   if (!search || QUERYLESS_FILES.test(path)) return path;
   const route = path.replace(/\.data$/, "").replace(/^\/en(?=\/|$)/, "") || "/";
-  if (/^\/(?:hot|about|changelog|privacy|terms|more|starred|feedback|(?:items|story)\/.+|(?:daily|weekly|monthly|topics|stories|leaderboard|free-tokens)(?:\/.*)?)$/.test(route)) return path;
-  const allow = route === "/" || route === "/_" ? HOME_PARAMS : route === "/all" ? POOL_PARAMS : undefined;
+  if (/^\/(?:about|changelog|privacy|terms|more|starred|feedback|(?:items|story)\/.+|(?:daily|weekly|monthly|leaderboard|free-tokens)(?:\/.*)?)$/.test(route)) return path;
+  const allow = route === "/" || route === "/_"
+    ? HOME_PARAMS
+    : route === "/all"
+      ? POOL_PARAMS
+      : /^\/(?:hot|topics(?:\/.*)?|stories(?:\/.*)?)$/.test(route)
+        ? REGION_PARAM
+        : undefined;
   return sortedKey(path, new URLSearchParams(search), allow, true);
 }
 
