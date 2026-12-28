@@ -5,7 +5,7 @@ import { NAV, SITE, subjectAfter, withSubject } from "@aihot/site";
 import { webModules } from "../../site-modules";
 import { L, hasEnglish, type Locale, type Phrase, type Text } from "../../lib/i18n";
 import {
-  IconBolt, IconBookmark, IconDoc, IconFlame, IconGrid, IconHeart, IconList, IconMessage, IconPlug, IconSparkles, IconUser,
+  IconBolt, IconBookmark, IconCalendar, IconDoc, IconFlame, IconGrid, IconHeart, IconList, IconMessage, IconPlug, IconSparkles, IconUser,
 } from "../icons";
 
 export interface NavItem {
@@ -34,6 +34,7 @@ const SECTIONS: Section[] = [
       { to: "/all", label: L(subjectAfter("全部", "动态"), `All ${SITE.subject} News`), icon: IconList },
       { to: "/hot", label: L("热点榜", "Trending"), icon: IconFlame },
       { to: "/daily", label: L(withSubject("日报"), `${SITE.subject} Daily`), icon: IconDoc, covers: ["/weekly", "/monthly"] },
+      { to: "/annual", label: L("年度观察", "Annual"), icon: IconCalendar },
       { to: "/topics", label: L("主题", "Topics"), icon: IconGrid },
       { to: "/starred", label: L("收藏", "Saved"), icon: IconBookmark, nofollow: true },
     ],
@@ -62,6 +63,7 @@ const inLanguage = (to: string, locale: Locale) => locale === "zh" || hasEnglish
 
 const UP = {
   "/hot": { name: L("热点榜", "Trending"), back: L("热点", "Trending"), tab: "hot" },
+  "/annual": { name: L("年度观察", "Annual"), back: L("年度观察", "Annual"), tab: "me" },
   "/topics": { name: L("主题", "Topics"), back: L("全部主题", "All topics"), tab: "me" },
 } as const;
 

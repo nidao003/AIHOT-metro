@@ -431,9 +431,9 @@ function QuietFront({ lead }: { lead: NonNullable<ReportDetail["lead"]> }) {
 }
 
 /** A page of the report: its number in the accent beside its name. */
-export function SectionPage({ id, no, label, children }: { id: string; no?: number; label: string; children: ReactNode }) {
+export function SectionPage({ id, no, label, children, anchorClassName = "scroll-mt-[calc(var(--bar-h)+1.5rem)]" }: { id: string; no?: number; label: string; children: ReactNode; anchorClassName?: string }) {
   return (
-    <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] pt-12 @[880px]:pt-16">
+    <section id={id} aria-labelledby={`${id}-t`} className={`${anchorClassName} pt-12 @[880px]:pt-16`}>
       <header className="flex items-baseline gap-3 border-b border-line-strong pb-3 @[880px]:gap-4">
         {no !== undefined && <span className="num text-ui-title-2 font-black leading-none tracking-[-0.03em] text-accent @[880px]:text-ui-title-5">{pad(no)}</span>}
         <h2 id={`${id}-t`} className="min-w-0 text-ui-heading-lg font-black leading-[1.25] tracking-[-0.02em] text-ink @[880px]:text-ui-title-4">

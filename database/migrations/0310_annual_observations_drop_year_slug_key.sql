@@ -1,0 +1,1 @@
+ALTER TABLE annual_observations DROP CONSTRAINT IF EXISTS annual_observations_year_slug_key;

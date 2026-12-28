@@ -31,7 +31,7 @@ export const CAPABILITIES = {
   group: { label: "事件归组（编辑灰区仲裁、讨论帖归属、精选新增价值判断）", env: "GROUP_MODEL", default: DEFAULTS.group ?? "default", purposes: ["group_gray", "signal_gray", "selection_value", "independent_echo", "group_article", "group_signal", "group_story", "group_card", "group_review", "group_story_review", "group_card_review"] },
   digest: { label: "事件综述", env: "DIGEST_MODEL", default: DEFAULTS.digest ?? "default", purposes: ["story_digest"] },
   // Dailies are computed by rule; report_lead and report_daily remain for their older receipts.
-  report: { label: "周报月报的总述与主题（日报由规则算出，不用模型）", env: "REPORT_MODEL", default: DEFAULTS.report ?? "default", purposes: ["report_weekly", "report_monthly", "report_lead", "report_daily"] },
+  report: { label: "周报月报与年度观察的总述、主题和专家建议（日报由规则算出，不用模型）", env: "REPORT_MODEL", default: DEFAULTS.report ?? "default", purposes: ["report_weekly", "report_monthly", "report_lead", "report_daily", "annual_observation"] },
   translate: { label: "翻译（精选全文和引用帖的中文；有英文版的站点还有标题、摘要、事件和报告的英文）", env: "TRANSLATE_MODEL", default: DEFAULTS.translate ?? "default", purposes: ["translate_body", "translate_quoted", "translate_copy_en"] },
   feedback: { label: "反馈筛选（读者反馈有没有内容，没有内容的不转发）", env: "FEEDBACK_MODEL", default: DEFAULTS.feedback ?? "default", purposes: ["judge_feedback"] },
 } satisfies Record<string, Capability>;

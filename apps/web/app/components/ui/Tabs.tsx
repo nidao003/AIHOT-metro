@@ -69,7 +69,7 @@ const SIZES = {
  * options evenly across the available width.
  */
 export function PillTabs({
-  items, active, onSelect, layoutId, size = "md", label, fill = false, className = "",
+  items, active, onSelect, layoutId, size = "md", label, fill = false, className = "", variant = "solid",
 }: {
   items: TabItem[];
   active: string;
@@ -80,6 +80,8 @@ export function PillTabs({
   label?: string;
   fill?: boolean;
   className?: string;
+  /** Solid for primary switches, soft for filters, underline for content navigation. */
+  variant?: "solid" | "soft" | "underline";
 }) {
   const links = items.some((t) => t.to);
   const Track = links ? "nav" : "div";
@@ -138,21 +140,22 @@ export function PillTabs({
         data-pill-track=""
         aria-label={label}
         role={links ? undefined : "tablist"}
-        className={`${fill ? "grid w-full" : "inline-flex w-max"} gap-0.5 rounded-full bg-well p-0.5 lg:p-[3px] ring-1 ring-inset ring-line-soft`}
+        className={`${fill ? "grid w-full" : "inline-flex w-max"} ${variant === "solid" ? "gap-0.5 rounded-full bg-well p-0.5 ring-1 ring-inset ring-line-soft lg:p-[3px]" : variant === "soft" ? "gap-1" : "gap-1 border-b border-line"}`}
         style={fill ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined}
       >
         {items.map((t) => {
           const on = t.key === active;
           const inner = (
             <>
-              {on && <Thumb id={layoutId} />}
+              {on && variant === "solid" && <Thumb id={layoutId} />}
+              {on && variant === "underline" && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" />}
               <span className="relative inline-flex items-center gap-1">
                 {t.label}
-                {t.count !== undefined && t.count !== null && <span className={`num text-[0.86em] font-normal ${on ? "text-accent-contrast/75" : "text-ink-4"}`}>{t.count}</span>}
+                {t.count !== undefined && t.count !== null && <span className={`num text-[0.86em] font-normal ${on ? variant === "solid" ? "text-accent-contrast/75" : "text-accent" : "text-ink-4"}`}>{t.count}</span>}
               </span>
             </>
           );
-          const cls = `relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-offset-1 press ${SIZES[size]} ${on ? "text-accent-contrast" : "text-ink-3 hover:text-ink"}`;
+          const cls = `relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium outline-offset-1 press ${variant === "solid" ? "rounded-full" : variant === "soft" ? "rounded-control" : "rounded-none"} ${SIZES[size]} ${variant === "soft" && !on ? "hover:bg-bg-sunk/60" : ""} ${on ? variant === "solid" ? "text-accent-contrast" : variant === "soft" ? "bg-bg-sunk text-accent ring-1 ring-inset ring-line" : "text-accent" : "text-ink-3 hover:text-ink"}`;
           const TabLink = t.prefetchOnPress ? IntentLink : Link;
           return t.to ? (
             <TabLink key={t.key} to={t.to} rel={t.rel} replace={t.replace} preventScrollReset={!t.resetScroll} aria-current={on ? "page" : undefined} onClick={on && localizePath(t.to, locale) === here ? (e) => e.preventDefault() : undefined} className={cls}>

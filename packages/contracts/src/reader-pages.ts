@@ -56,6 +56,8 @@ export const READER_PAGES: readonly ReaderPage[] = [
   { path: "weekly/:key", file: "routes/report-detail.tsx", id: "weekly-detail" },
   { path: "monthly", file: "routes/report-latest.tsx", id: "monthly-latest" },
   { path: "monthly/:key", file: "routes/report-detail.tsx", id: "monthly-detail" },
+  { path: "annual", file: "routes/annual.tsx" },
+  { path: "annual/:year/:slug", file: "routes/annual-detail.tsx", id: "annual-detail" },
   { path: "topics", file: "routes/topics.tsx" },
   { path: "topics/:slug", file: "routes/topic.tsx", id: "topic" },
   { path: "topics/:slug/page/:page", file: "routes/topic.tsx", id: "topic-page" },

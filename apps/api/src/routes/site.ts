@@ -7,6 +7,7 @@ import type { Locale } from "@aihot/contracts/i18n";
 import { ARTICLE_ID_PATTERN, isCategoryKey, isChannelKey, type CategoryKey } from "@aihot/contracts/taxonomy";
 import { isRegionKey, type RegionKey } from "@aihot/contracts/regions";
 import { isReportKey, isReportKind, type ReportIndexResponse, type ReportLatestPage, type ReportNavigationResponse } from "@aihot/contracts/reports";
+import { ANNUAL_DEFAULT_REGION, isAnnualOpened, isAnnualRegionFilter, isAnnualSlug, isAnnualYear } from "@aihot/contracts/annual";
 import { STORY_INDEX_MIN_SOURCES, type SearchSuggestions, type SiteContact, type TimelineFilters } from "@aihot/contracts/site";
 import { monthRange } from "@aihot/contracts/time";
 import { InvalidCursorError } from "@aihot/backend/lib/cursor";
@@ -27,6 +28,7 @@ import * as english from "@aihot/backend/publication/english";
 import { registerFeedback } from "./feedback.ts";
 import { loadHot, loadStoriesArchive, loadStoryDetail, resolveStory, storiesArchiveLastPage } from "@aihot/backend/publication/stories";
 import { listReports, loadReport, reportNavigation, loadReportNavigation, loadReportMonth } from "@aihot/backend/publication/reports";
+import { loadAnnualDetail, loadAnnualIndex, loadAnnualItems, loadLatestAnnualDetail } from "@aihot/backend/publication/annual";
 import { clampedInt, looseQuery, QueryError, sendJsonWithEtag, sendProblem } from "../http/respond.ts";
 import { requestEnglishDemand } from "../http/english-demand.ts";
 
@@ -352,4 +354,73 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
         : "public, max-age=120, s-maxage=300, must-revalidate";
     return send(req, reply, data, english.report, { etagPrefix: "report", cacheControl });
   }));
+
+  if (!en) {
+    app.get(`${base}/annual`, siteHandler(async (req, reply) => {
+      return sendJsonWithEtag(req, reply, await loadAnnualIndex(), {
+        etagPrefix: "annual-idx",
+        cacheControl: "public, max-age=300, s-maxage=300",
+      });
+    }));
+
+    app.get(`${base}/annual/latest`, siteHandler(async (req, reply) => {
+      const data = await loadLatestAnnualDetail();
+      if (!data) {
+        return sendProblem(req, reply, { status: 404, code: "not_found", detail: "annual observation not found", cacheControl: "public, max-age=60" });
+      }
+      return sendJsonWithEtag(req, reply, data, {
+        etagPrefix: "annual-latest",
+        cacheControl: "public, max-age=300, s-maxage=600",
+      });
+    }));
+
+    app.get(`${base}/annual/:year/:slug`, siteHandler(async (req, reply) => {
+      const { year: yearStr, slug } = req.params as { year: string; slug: string };
+      if (!isAnnualYear(yearStr) || !isAnnualOpened(Number(yearStr)) || !isAnnualSlug(slug)) {
+        return sendProblem(req, reply, { status: 404, code: "not_found", detail: "annual observation not found", cacheControl: "public, max-age=60" });
+      }
+      const q = looseQuery(req);
+      const region = q.region ?? ANNUAL_DEFAULT_REGION;
+      if (!isAnnualRegionFilter(region)) throw new BadRequest("invalid region");
+      const data = await loadAnnualDetail(Number(yearStr), slug, region);
+      if (!data) {
+        return sendProblem(req, reply, { status: 404, code: "not_found", detail: "annual observation not found", cacheControl: "public, max-age=60" });
+      }
+      return sendJsonWithEtag(req, reply, data, {
+        etagPrefix: "annual-detail",
+        cacheControl: "public, max-age=300, s-maxage=600",
+      });
+    }));
+
+    app.get(`${base}/annual/:year/:slug/items`, siteHandler(async (req, reply) => {
+      const { year: yearStr, slug } = req.params as { year: string; slug: string };
+      if (!isAnnualYear(yearStr) || !isAnnualOpened(Number(yearStr)) || !isAnnualSlug(slug)) {
+        return sendProblem(req, reply, { status: 404, code: "not_found", detail: "annual observation not found", cacheControl: "public, max-age=60" });
+      }
+      const q = looseQuery(req);
+      const rawRegion = q.region ?? "all";
+      if (!isAnnualRegionFilter(rawRegion)) throw new BadRequest("invalid region");
+      const rawMonth = q.month;
+      let month: number | null = null;
+      if (rawMonth !== undefined && rawMonth !== "" && rawMonth !== "all") {
+        const parsed = Number(rawMonth);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 12) throw new BadRequest("invalid month");
+        month = parsed;
+      }
+      const selectedOnly = q.selected === "1" || q.selected === "true";
+      const search = q.q?.trim() ? q.q.trim().slice(0, 80) : null;
+      const page = clampedInt(q.page, 1, 200, 1);
+      const data = await loadAnnualItems(Number(yearStr), slug, {
+        region: rawRegion,
+        month,
+        selectedOnly,
+        q: search,
+        page,
+      });
+      return sendJsonWithEtag(req, reply, data, {
+        etagPrefix: "annual-items",
+        cacheControl: "public, max-age=120, s-maxage=300",
+      });
+    }));
+  }
 }

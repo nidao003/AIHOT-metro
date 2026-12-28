@@ -131,12 +131,12 @@ export function rewriteCacheControl(lifetime: ParsedCacheLifetime, nowMs: number
   return out;
 }
 
-const LIST_AND_STORY_PATH = /^\/(?:en(?:\.data)?$|_\.data$|(?:en\/)?(?:$|all(?:\/|\.data|$)|hot(?:\/|\.data|$)|stories(?:\/|\.data|$)|story\/|topics(?:\/|\.data|$)|feed|sitemap))/;
-const LIST_AND_STORY_API = /^\/api\/(?:v1|site)\/(?:en\/)?(?:items|timeline|pool|hot(?:-topics)?|stories|groups|topics|selected|search[-/]suggestions|stats|agent\/(?:latest|search|hot|stories))(?:\/|$)/;
+const LIST_AND_STORY_PATH = /^\/(?:en(?:\.data)?$|_\.data$|(?:en\/)?(?:$|all(?:\/|\.data|$)|hot(?:\/|\.data|$)|stories(?:\/|\.data|$)|story\/|topics(?:\/|\.data|$)|annual(?:\/|\.data|$)|feed|sitemap))/;
+const LIST_AND_STORY_API = /^\/api\/(?:v1|site)\/(?:en\/)?(?:items|timeline|pool|hot(?:-topics)?|stories|groups|topics|annual|selected|search[-/]suggestions|stats|agent\/(?:latest|search|hot|stories))(?:\/|$)/;
 const HOT_PATH = /^\/(?:en\/)?hot(?:\/|\.data|$)/;
 const HOT_API = /^\/api\/(?:v1|site)\/(?:en\/)?(?:hot(?:-topics)?|search[-/]suggestions|agent\/hot)(?:\/|$)/;
-const REPORT_PATH = /^\/(?:en\/)?(?:daily|weekly|monthly|feed\/(?:daily|weekly|monthly)|sitemap)(?:\/|\.data|\.xml|$)/;
-const REPORT_API = /^\/api\/(?:v1|site)\/(?:en\/)?(?:dailies|weeklies|monthlies|reports|agent\/(?:daily|weekly|monthly))(?:\/|$)/;
+const REPORT_PATH = /^\/(?:en\/)?(?:daily|weekly|monthly|annual|feed\/(?:daily|weekly|monthly)|sitemap)(?:\/|\.data|\.xml|$)/;
+const REPORT_API = /^\/api\/(?:v1|site)\/(?:en\/)?(?:dailies|weeklies|monthlies|reports|annual|agent\/(?:daily|weekly|monthly))(?:\/|$)/;
 const STORY_OR_FULL_FEED = /^\/(?:en\/)?(?:stories(?:\/|\.data|$)|story\/|feed\/full|sitemap)|^\/api\/(?:v1|site)\/(?:en\/)?(?:agent\/)?stories(?:\/|$)/;
 const STORIES_ONLY = /^\/(?:en\/)?(?:stories(?:\/|\.data|$)|story\/|sitemap)|^\/api\/(?:v1|site)\/(?:en\/)?(?:agent\/)?stories(?:\/|$)/;
 const TOPIC_PATH = /^\/(?:en\/)?topics(?:\/|\.data|$)|^\/api\/site\/(?:en\/)?topics(?:\/|$)/;
@@ -220,9 +220,10 @@ export function shouldEvictPath(pathname: string, scope: string): boolean {
 }
 
 const QUERYLESS_FILES = /^\/(?:robots\.txt|manifest\.webmanifest|openapi-v1\.json|openapi\.yaml|(?:en\/)?llms\.txt|sitemap\.xml|favicon\.ico|icon\.png|apple-icon\.png|aihot-logo\.svg|(?:en\/)?free-tokens\.md|\.well-known\/(?:security\.txt|ai-plugin\.json|skills\/index\.json)|(?:en\/)?feed\.xml|(?:en\/)?feed\/.*|(?:en\/)?leaderboard(?:\/.*)?\.md|(?:aihot-skill|sitemaps|contact)\/.*)$/;
-const SITE_QUERYLESS = /^\/(?:meta|contact|stats|changelog|free-tokens(?:\/ended)?|search\/suggestions|leaderboard(?:\/.+)?|items\/(?!availability$)[^/]+(?:\/original)?|stories\/[^/]+(?:\/followups)?|reports\/.+)$/;
+const SITE_QUERYLESS = /^\/(?:meta|contact|stats|changelog|free-tokens(?:\/ended)?|search\/suggestions|leaderboard(?:\/.+)?|items\/(?!availability$)[^/]+(?:\/original)?|stories\/[^/]+(?:\/followups)?|reports\/.+|annual(?:\/latest|\/\d{4}\/(?:overview|business|commercial))?)$/;
 const REGION_PARAM = new Set(["region"]);
 const PAGE_REGION_PARAMS = new Set(["page", "region"]);
+const ANNUAL_ITEMS_PARAMS = new Set(["region", "month", "selected", "q", "page"]);
 const HOME_PARAMS = new Set(["channel", "category", "tag", "q", "region"]);
 const POOL_PARAMS = new Set([...HOME_PARAMS, "tab", "page"]);
 const TIMELINE_PARAMS = new Set(["channel", "category", "tag", "region", "limit", "cursor"]);
@@ -247,11 +248,13 @@ export function originCacheKey(path: string, search: string): string | null {
     // Let the route handle NULs before dropping any parameters from the cache key.
     for (const [key, value] of params) if (key.includes("\0") || value.includes("\0")) return null;
     const route = path.replace(/^\/api\/site(?:\/en)?\//, "/");
+    if (/^\/annual\/\d{4}\/(?:overview|business|commercial)$/.test(route)) return sortedKey(path, params, REGION_PARAM);
     if (SITE_QUERYLESS.test(route)) return path;
     if (route === "/timeline") return sortedKey(path, params, TIMELINE_PARAMS);
     if (route === "/pool") return sortedKey(path, params, POOL_PARAMS);
     if (route === "/hot" || route === "/topics") return sortedKey(path, params, REGION_PARAM);
     if (route === "/stories" || /^\/topics\/[^/]+$/.test(route)) return sortedKey(path, params, PAGE_REGION_PARAMS);
+    if (/^\/annual\/\d{4}\/(?:overview|business|commercial)\/items$/.test(route)) return sortedKey(path, params, ANNUAL_ITEMS_PARAMS);
   }
   if (new Set(params.keys()).size !== params.size) return path + search;
   return sortedKey(path, params);
@@ -260,7 +263,8 @@ export function originCacheKey(path: string, search: string): string | null {
 export function pageCacheKey(path: string, search: string): string {
   if (!search || QUERYLESS_FILES.test(path)) return path;
   const route = path.replace(/\.data$/, "").replace(/^\/en(?=\/|$)/, "") || "/";
-  if (/^\/(?:about|changelog|privacy|terms|more|starred|feedback|(?:items|story)\/.+|(?:daily|weekly|monthly|leaderboard|free-tokens)(?:\/.*)?)$/.test(route)) return path;
+  if (/^\/annual\/\d{4}\/(?:overview|business|commercial)$/.test(route)) return sortedKey(path, new URLSearchParams(search), REGION_PARAM, true);
+  if (/^\/(?:about|changelog|privacy|terms|more|starred|feedback|(?:items|story)\/.+|(?:daily|weekly|monthly|annual|leaderboard|free-tokens)(?:\/.*)?)$/.test(route)) return path;
   const allow = route === "/" || route === "/_"
     ? HOME_PARAMS
     : route === "/all"

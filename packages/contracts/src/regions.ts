@@ -25,11 +25,11 @@ export interface OverseasCityDef {
 }
 
 /**
- * All 43 overseas metro cities covered by current sources (6 APAC, 17 North America, 20 Europe).
+ * All 46 overseas metro cities covered by current sources (8 APAC, 18 North America, 20 Europe).
  * Note: Hong Kong, Macao, and Taiwan sources belong to `cn` (中国（含港澳台）), NOT here.
  */
 export const OVERSEAS_CITIES: readonly OverseasCityDef[] = [
-  // APAC (6)
+  // APAC (8)
   {
     slug: "tokyo",
     label: "东京",
@@ -103,7 +103,24 @@ export const OVERSEAS_CITIES: readonly OverseasCityDef[] = [
     titlePattern: "\\b(sydney\\s*metro|tfnsw|transport\\s*for\\s*nsw)\\b|悉尼",
   },
 
-  // North America (17)
+  {
+    slug: "delhi",
+    label: "德里",
+    continent: "apac",
+    sourceIds: [],
+    tags: ["德里地铁", "Delhi Metro", "DMRC"],
+    titlePattern: "\\b(delhi\\s*metro|dmrc|delhi)\\b|德里|新德里",
+  },
+  {
+    slug: "bengaluru",
+    label: "班加罗尔",
+    continent: "apac",
+    sourceIds: [],
+    tags: ["班加罗尔地铁", "Bengaluru Metro", "BMRCL"],
+    titlePattern: "\\b(bengaluru|bangalore|bmrcl)\\b|班加罗尔|班加羅爾",
+  },
+
+  // North America (18)
   {
     slug: "new-york",
     label: "纽约",
@@ -239,6 +256,15 @@ export const OVERSEAS_CITIES: readonly OverseasCityDef[] = [
     sourceIds: ["rss-ca-translink-buzzer"],
     tags: ["温哥华", "TransLink"],
     titlePattern: "\\b(vancouver|translink|skytrain)\\b|温哥华",
+  },
+
+  {
+    slug: "detroit",
+    label: "底特律",
+    continent: "na",
+    sourceIds: [],
+    tags: ["底特律", "Detroit People Mover"],
+    titlePattern: "\\b(detroit(?:\\s+people\\s+mover)?)\\b|底特律",
   },
 
   // Europe (20)

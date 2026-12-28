@@ -10,15 +10,15 @@ import {
 } from "@aihot/contracts/regions";
 import { originCacheKey, pageCacheKey } from "@aihot/contracts/http-cache";
 
-test("OVERSEAS_CITIES has 43 unique cities across APAC, NA and EU", () => {
-  assert.equal(OVERSEAS_CITIES.length, 43);
+test("OVERSEAS_CITIES has 46 unique cities across APAC, NA and EU", () => {
+  assert.equal(OVERSEAS_CITIES.length, 46);
   const slugs = new Set(OVERSEAS_CITIES.map((c) => c.slug));
-  assert.equal(slugs.size, 43);
-  assert.equal(OVERSEAS_CITIES.filter((c) => c.continent === "apac").length, 6);
-  assert.equal(OVERSEAS_CITIES.filter((c) => c.continent === "na").length, 17);
+  assert.equal(slugs.size, 46);
+  assert.equal(OVERSEAS_CITIES.filter((c) => c.continent === "apac").length, 8);
+  assert.equal(OVERSEAS_CITIES.filter((c) => c.continent === "na").length, 18);
   assert.equal(OVERSEAS_CITIES.filter((c) => c.continent === "eu").length, 20);
   for (const city of OVERSEAS_CITIES) {
-    assert.ok(city.sourceIds.length > 0, `${city.slug} must have at least one sourceId`);
+    assert.ok(city.sourceIds.length > 0 || city.tags?.length || city.titlePattern, `${city.slug} needs a source or content mapping`);
     for (const id of city.sourceIds) {
       assert.equal(isOverseasSourceId(id), true, `${city.slug} sourceId "${id}" must classify as overseas`);
     }
@@ -107,6 +107,9 @@ test("matchesRegion handles all, cn, overseas and single city semantics", () => 
   assert.equal(matchesRegion("london", "search-x-metro-global", [], "Elizabeth Line expansion continues"), true);
   assert.equal(matchesRegion("paris", "rss-intl-rail-journal", [], "Île-de-France Grand Paris update"), true);
   assert.equal(matchesRegion("paris", "rss-intl-rail-journal", [], "Tokyo Metro dividend update"), false);
+  assert.equal(matchesRegion("delhi", "search-metro-intl", [], "Delhi Metro phase update"), true);
+  assert.equal(matchesRegion("bengaluru", "search-metro-intl", [], "BMRCL tunnel update"), true);
+  assert.equal(matchesRegion("detroit", "search-metro-intl", [], "Detroit People Mover advertising agreement"), true);
 
   // Domestic CN source mentioning Tokyo in Chinese title MUST NOT match Tokyo overseas city
   assert.equal(matchesRegion("tokyo", "web-camet-news", ["东京地铁"], "东京地铁经验借鉴"), false);
