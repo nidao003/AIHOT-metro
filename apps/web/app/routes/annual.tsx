@@ -1,31 +1,31 @@
 import { useLoaderData } from "react-router";
-import type { AnnualIndexResponse } from "@aihot/contracts/annual";
+import type { AnnualDetailResponse } from "@aihot/contracts/annual";
 import { SITE } from "@aihot/site";
 import type { Route } from "./+types/annual";
 import { cachedPage, loadOr404 } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
-import { breadcrumbLd, pageMeta } from "../lib/seo";
+import { breadcrumbLd, pageMeta, titled } from "../lib/seo";
 import type { Screen } from "../components/shell/screens";
-import { AnnualIndex } from "../features/annual/AnnualIndex";
+import { AnnualLayout } from "../features/annual/AnnualLayout";
+import { AnnualPaper } from "../features/annual/AnnualPaper";
 import { L, localeOf } from "../lib/i18n";
 
 export const handle: Screen = { home: "me", name: L("年度观察", "Annual") };
 export { pageHeaders as headers } from "../lib/api.server";
 export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
-export async function loader({ request }: { request: Request }) {
-  const data = await loadOr404<AnnualIndexResponse>("/api/site/annual", { signal: request.signal });
+export async function loader({ request }: Route.LoaderArgs) {
+  const data = await loadOr404<AnnualDetailResponse>("/api/site/annual/latest", { signal: request.signal });
   return cachedPage(300, data);
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
   const locale = localeOf(location.pathname);
-  const latest = loaderData?.years[0];
-  const overview = latest?.cards.find((card) => card.slug === "overview");
+  if (!loaderData) return [{ title: titled("年度观察") }];
   return pageMeta({
     locale,
-    title: "年度观察",
-    description: overview?.thesis ?? "独立第三方视角按自然年观察全球城轨行业结构变化、广告经营与车站商业趋势。",
+    title: loaderData.title,
+    description: loaderData.narrative.executiveSummary.slice(0, 150),
     path: "/annual",
     image: "/og/pages/annual.png",
     jsonLd: [
@@ -34,7 +34,11 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   });
 }
 
-export default function AnnualIndexPage() {
+export default function AnnualLatestPage() {
   const data = useLoaderData<typeof loader>();
-  return <AnnualIndex data={data} />;
+  return (
+    <AnnualLayout year={data.year} slug={data.slug} region={data.region} archive={data.archive}>
+      <AnnualPaper data={data} />
+    </AnnualLayout>
+  );
 }

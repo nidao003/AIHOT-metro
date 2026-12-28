@@ -103,7 +103,7 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
 
   return (
     <article className="@container pb-6 [overflow-wrap:anywhere]">
-      <header className="pt-4">
+      <header className="pt-4 lg:pt-0">
         <div className="flex items-center justify-between gap-4 text-ui-caption text-ink-4">
           <span>城轨 · 行业年度观察</span>
           <span>{data.finalized ? "全年已定格" : `截至 ${data.asOfDate}`}</span>
@@ -155,7 +155,7 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
         </nav>
       </header>
 
-      <div className="bleed sticky top-[var(--bar-h)] z-20 mt-2 bg-bg/95 py-1 backdrop-blur-md lg:mx-0 lg:px-0">
+      <div className="bleed sticky top-[var(--bar-h)] z-20 mt-2 bg-bg/95 py-1 backdrop-blur-md lg:mx-0 lg:px-0 side:hidden">
         <PillTabs
           size="sm"
           variant="underline"
@@ -167,7 +167,7 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
         />
       </div>
 
-      <section id="annual-start" aria-label="年度导读" className="scroll-mt-[calc(var(--bar-h)+64px)] py-5 @[880px]:py-6">
+      <section id="annual-start" aria-label="年度导读" className="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8 py-5 @[880px]:py-6">
         <div className="overflow-hidden rounded-sheet border border-line bg-surface shadow-[var(--shadow-card)]">
           <div className="grid @[880px]:grid-cols-[minmax(0,1fr)_292px]">
             <div className="border-t-[3px] border-t-accent p-5 @[880px]:border-l-[3px] @[880px]:border-t-0 @[880px]:border-l-accent @[880px]:p-7">
@@ -221,7 +221,7 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
         <AnnualFeaturedEvents events={featuredEvents} reasons={featuredReasons} />
       </section>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-signals" no={1} label="年度信号">
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-signals" no={1} label="年度信号">
         <AnnualSignalGrid
           themes={data.industry.themes}
           events={data.industry.events}
@@ -236,18 +236,18 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
         />
       </SectionPage>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-research" no={2} label={data.industry.research.title}>
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-research" no={2} label={data.industry.research.title}>
         <p className="max-w-[56em] pt-4 text-ui-body-sm leading-[1.75] text-ink-3">围绕精选项目拆解业态结构、代表图文案例与全年推进时间线。</p>
         <AnnualResearchView key={`${data.year}-${data.slug}-${data.region}`} research={data.industry.research} events={data.industry.events} />
       </SectionPage>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-cities" no={3} label="城市观察">
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-cities" no={3} label="城市观察">
         <p className="max-w-[52em] pt-4 text-ui-body-sm leading-[1.75] text-ink-3">先看海内外跨区域路径差异，再按片区与城市下钻具体项目动态。</p>
         <AnnualRegionalComparisons comparisons={data.narrative.mode === "ai" ? data.narrative.regionalComparisons : []} />
         <PlaceWatchSection key={`${data.year}-${data.slug}-${data.region}`} places={data.industry.places} events={data.industry.events} onFilterPlace={showPlace} onFilterArea={showArea} />
       </SectionPage>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-cases" no={4} label="案例索引">
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-cases" no={4} label="案例索引">
         <p className="max-w-[54em] pt-4 text-ui-body-sm leading-[1.75] text-ink-3">按片区、月份、城市、议题与证据等级快速检索年度项目事件链。</p>
         <AnnualCaseExplorer
           key={`${data.year}-${data.slug}-${data.region}`}
@@ -281,7 +281,7 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
         </AnnualDisclosure>
       </SectionPage>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-framework" no={5} label="经营体系">
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-framework" no={5} label="经营体系">
         <div className="border-b border-line py-6">
           <Kicker>年度案例分析框架</Kicker>
           <h3 className="mt-3 max-w-[30em] text-ui-title-2 font-semibold leading-[1.4] tracking-[-0.02em] text-ink [text-wrap:balance]">{data.headline}</h3>
@@ -290,11 +290,11 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
         <OperatingFrameworkView framework={data.framework} events={data.industry.events} />
       </SectionPage>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-benchmark" no={6} label="路径对标">
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-benchmark" no={6} label="路径对标">
         <BenchmarkView benchmark={data.benchmark} events={data.industry.events} />
       </SectionPage>
 
-      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)]" id="s-evidence" no={7} label="证据与口径">
+      <SectionPage anchorClassName="scroll-mt-[calc(var(--bar-h)+64px)] side:scroll-mt-8" id="s-evidence" no={7} label="证据与口径">
         <EvidenceAndFooterView thirdPartyStatement={data.thirdPartyStatement} boundaries={data.narrative.boundaries} />
         <AnnualSourceIndex sources={data.industry.sources} events={data.industry.events} />
 
