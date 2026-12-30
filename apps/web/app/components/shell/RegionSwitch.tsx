@@ -138,11 +138,11 @@ export function RegionSwitch({
 
   const panelBody = (
     <div className="flex flex-col">
-      <div className="grid grid-cols-3 gap-1.5 px-3 pt-2.5">
+      <div className="grid grid-cols-1 gap-1.5 px-3 pt-2.5">
         {([
-          { key: "all", text: "全部" },
-          { key: "cn", text: "中国(港澳台)" },
-          { key: "overseas", text: "海外" },
+          { key: "all", text: "全部区域" },
+          { key: "cn", text: "中国内地及港澳台地区" },
+          { key: "overseas", text: "海外国家和地区" },
         ] as const).map((opt) => {
           const on = active === opt.key;
           return (
@@ -151,7 +151,7 @@ export function RegionSwitch({
               type="button"
               onClick={() => pick(opt.key)}
               aria-pressed={on}
-              className={`flex h-9 items-center justify-center rounded-control border px-1.5 text-ui-caption font-medium whitespace-nowrap transition-colors touch:h-10 ${
+              className={`flex h-9 items-center justify-center rounded-control border px-2 text-ui-caption font-medium whitespace-nowrap transition-colors touch:h-10 ${
                 on
                   ? "border-accent bg-accent-soft text-accent font-semibold"
                   : "border-line bg-bg text-ink-2 hover:bg-bg-sunk hover:text-ink"

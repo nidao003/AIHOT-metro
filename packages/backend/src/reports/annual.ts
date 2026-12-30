@@ -2,6 +2,8 @@
 // Safe to run on preview servers: exits early when MODEL_CALLS_ENABLED=false.
 import { z } from "zod";
 import {
+  ANNUAL_AI_MIN_ARTICLES,
+  ANNUAL_REPORT_REGION_FILTERS,
   ANNUAL_SLUGS,
   annualRegionFilterLabel,
   annualWindow,
@@ -15,15 +17,16 @@ import { beijingParts } from "@aihot/contracts/time";
 import { modelCallsEnabled } from "../config.ts";
 import { sql } from "../db.ts";
 import { modelFor } from "../editorial/models.ts";
-import { promptText, promptVersion } from "../editorial/prompts.ts";
+import { promptText } from "../editorial/prompts.ts";
 import { logError } from "../lib/log-error.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
 import { emit } from "../modules.ts";
 import { chatJson } from "../providers/llm.ts";
 import { completeReceipt } from "../providers/receipts.ts";
-import { computeAnnualDetail } from "../publication/annual.ts";
+import { ANNUAL_NARRATIVE_PROMPT_VERSION, computeAnnualDetail } from "../publication/annual.ts";
+import { applyTerminologyFixes, findAnnualNarrativeProblems } from "../editorial/terminology.ts";
 
-export const ANNUAL_PROMPT_VERSION = promptVersion("annual-observation");
+export const ANNUAL_PROMPT_VERSION = ANNUAL_NARRATIVE_PROMPT_VERSION;
 
 const RegionEnum = z.enum(MACRO_REGIONS);
 
@@ -80,9 +83,9 @@ export const AnnualAiNarrativeSchema = z.object({
   boundaries: z.array(z.string().min(2).max(200)).min(1).max(6),
 });
 
-const MIN_ARTICLES_FOR_AI = 10;
+const MIN_ARTICLES_FOR_AI = ANNUAL_AI_MIN_ARTICLES;
 const REFRESH_INTERVAL_MS = 20 * 3600 * 1000;
-const ANNUAL_AI_REGIONS: readonly AnnualRegionFilter[] = ["cn", "all"];
+const ANNUAL_AI_REGIONS: readonly AnnualRegionFilter[] = ANNUAL_REPORT_REGION_FILTERS;
 
 export async function composeAnnualObservation(
   year: number,
@@ -111,7 +114,7 @@ export async function composeAnnualObservation(
     status,
     asOfDate: detail.asOfDate,
     sampleMeta: {
-      note: "以下数量只描述检索样本，不是行业结论。",
+      note: "样本已剔除常规招标、比选与工程硬件采购，仅描述检索样本而非行业规模；平台自 11 月起规模化采集，1–10 月样本偏少是覆盖差异而非行业清淡。",
       totalArticles: detail.kpis.totalArticles,
       sourcesCount: detail.kpis.sourcesCount,
     },
@@ -151,32 +154,78 @@ export async function composeAnnualObservation(
   };
 
   const model = await modelFor("report");
-  const res = await chatJson({
-    model,
-    purpose: "annual_observation",
-    subject: `annual:${year}:${slug}:${region}`,
-    promptVersion: ANNUAL_PROMPT_VERSION,
-    system: promptText("annual-observation", {}),
-    user: JSON.stringify(statsPayload, null, 2),
-    schema: AnnualAiNarrativeSchema,
-    temperature: 0.25,
-    maxTokens: 7500,
-  });
-
+  const system = promptText("annual-observation", {});
+  const baseUser = JSON.stringify(statsPayload, null, 2);
   const validEventIds = new Set(detail.industry.events.map((event) => event.id));
-  const requireValidCases = (item: { title: string; caseIds: string[] }) => {
-    const seen = new Set<string>();
-    item.caseIds = item.caseIds.filter((id) => validEventIds.has(id) && !seen.has(id) && Boolean(seen.add(id))).slice(0, 4);
-    if (item.caseIds.length === 0) throw new Error(`Annual narrative item has no valid industry case: ${item.title}`);
+
+  const normalizeNarrative = (raw: z.infer<typeof AnnualAiNarrativeSchema>) => {
+    const fix = applyTerminologyFixes;
+    const d = {
+      ...raw,
+      thesis: fix(raw.thesis),
+      executiveSummary: fix(raw.executiveSummary),
+      expertAssessment: (() => {
+        const cleaned = fix(raw.expertAssessment).replace(/^基于[^：:]{0,24}[：:]\s*/u, "");
+        return `基于公开案例的谨慎判断：${cleaned}`;
+      })(),
+      trends: raw.trends.map((t) => ({
+        ...t, title: fix(t.title), badge: fix(t.badge), question: fix(t.question),
+        summary: fix(t.summary), evidence: fix(t.evidence), boundary: fix(t.boundary),
+      })),
+      regionalComparisons: raw.regionalComparisons.map((rc) => ({ ...rc, title: fix(rc.title), summary: fix(rc.summary) })),
+      observedSignals: raw.observedSignals.map((text) => fix(text)),
+      featuredEvents: raw.featuredEvents?.map((f) => ({ ...f, reason: fix(f.reason) })),
+      recommendations: raw.recommendations.map((r) => ({
+        ...r, title: fix(r.title), advice: fix(r.advice), rationale: fix(r.rationale),
+      })),
+      boundaries: raw.boundaries.map((text) => fix(text)),
+    };
+
+    const requireValidCases = (item: { title: string; caseIds: string[] }) => {
+      const seen = new Set<string>();
+      item.caseIds = item.caseIds.filter((id) => validEventIds.has(id) && !seen.has(id) && Boolean(seen.add(id))).slice(0, 4);
+      if (item.caseIds.length === 0) throw new Error(`Annual narrative item has no valid industry case: ${item.title}`);
+    };
+    for (const trend of d.trends) requireValidCases(trend);
+    for (const recommendation of d.recommendations) requireValidCases(recommendation);
+    if (d.featuredEvents) {
+      const seenFeatured = new Set<string>();
+      const cleaned = d.featuredEvents
+        .filter((entry) => validEventIds.has(entry.eventId) && !seenFeatured.has(entry.eventId) && Boolean(seenFeatured.add(entry.eventId)))
+        .slice(0, 5);
+      d.featuredEvents = cleaned.length > 0 ? cleaned : undefined;
+    }
+    return d;
   };
-  for (const trend of res.data.trends) requireValidCases(trend);
-  for (const recommendation of res.data.recommendations) requireValidCases(recommendation);
-  if (res.data.featuredEvents) {
-    const seenFeatured = new Set<string>();
-    const cleaned = res.data.featuredEvents
-      .filter((entry) => validEventIds.has(entry.eventId) && !seenFeatured.has(entry.eventId) && Boolean(seenFeatured.add(entry.eventId)))
-      .slice(0, 5);
-    res.data.featuredEvents = cleaned.length > 0 ? cleaned : undefined;
+
+  let lastReceiptId: number | null = null;
+  let data: z.infer<typeof AnnualAiNarrativeSchema> | null = null;
+  let extraFeedback = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await chatJson({
+      model,
+      purpose: "annual_observation",
+      subject: `annual:${year}:${slug}:${region}`,
+      promptVersion: ANNUAL_PROMPT_VERSION,
+      system,
+      user: extraFeedback ? `${baseUser}\n\n【上次输出被退回，请全部修正后重出完整 JSON】\n${extraFeedback}` : baseUser,
+      schema: AnnualAiNarrativeSchema,
+      temperature: attempt === 0 ? 0.25 : 0.15,
+      maxTokens: 7500,
+    });
+    lastReceiptId = res.receiptId;
+    const candidate = normalizeNarrative(res.data);
+    const problems = findAnnualNarrativeProblems(candidate);
+    if (problems.length === 0) {
+      data = candidate;
+      break;
+    }
+    extraFeedback = problems.map((p) => `- ${p}`).join("\n");
+    console.warn(JSON.stringify({ level: "warn", msg: "annual narrative gate rejected output", target: `annual:${year}:${slug}:${region}`, attempt, problems }));
+  }
+  if (!data) {
+    // Never overwrite an existing good narrative with banned qualitative copy.
+    throw new Error(`Annual narrative failed wording gate after 2 attempts (${year}:${slug}:${region}): ${extraFeedback.replace(/\n/g, "; ")}`);
   }
 
   await sql.begin(async (tx) => {
@@ -185,7 +234,7 @@ export async function composeAnnualObservation(
         (year, slug, region, status, window_start, window_end, source_count, content, model, prompt_version, revision, generated_at, updated_at)
       VALUES
         (${year}, ${slug}, ${region}, ${status}, ${win.start}, ${win.end}, ${detail.kpis.totalArticles},
-         ${tx.json(res.data as never)}, ${model}, ${ANNUAL_PROMPT_VERSION}, 1, now(), now())
+         ${tx.json(data as never)}, ${model}, ${ANNUAL_PROMPT_VERSION}, 1, now(), now())
       ON CONFLICT (year, slug, region) DO UPDATE SET
         status = EXCLUDED.status,
         source_count = EXCLUDED.source_count,
@@ -196,7 +245,7 @@ export async function composeAnnualObservation(
         generated_at = now(),
         updated_at = now()`;
     await emit("reportsChanged", { reason: `annual:${year}:${slug}:${region} (${reason})` }, tx);
-    if (res.receiptId !== null) await completeReceipt(tx, res.receiptId);
+    if (lastReceiptId !== null) await completeReceipt(tx, lastReceiptId);
   });
 
   return { year, slug, region, written: true };

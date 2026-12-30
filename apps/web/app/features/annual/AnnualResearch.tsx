@@ -8,6 +8,7 @@ import {
   type AnnualResearchGroup,
   type AnnualResearchReport,
 } from "@aihot/contracts/annual";
+import { ANNUAL_EVENT_REGION_LABEL } from "@aihot/contracts/event-region";
 import { Badge } from "../../components/ui/Badge";
 import { Select } from "../../components/ui/Controls";
 import { IntentLink } from "../../components/ui/IntentLink";
@@ -80,7 +81,7 @@ function ResearchCaseCard({ event, group }: { event: AnnualProjectEvent; group: 
       <div className="flex flex-1 flex-col p-4">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-caption-sm text-ink-3">
           <span className="text-ink-3">{group.label}</span>
-          <span>{event.city ?? MACRO_REGION_META[event.macroRegion].shortLabel}</span>
+          <span>{event.city ?? (event.eventRegion ? ANNUAL_EVENT_REGION_LABEL[event.eventRegion] : MACRO_REGION_META[event.macroRegion].shortLabel)}</span>
           <span className="num ml-auto shrink-0">{event.firstReportedAt.slice(0, 10)}</span>
         </div>
         <IntentLink viewTransition to={eventPath(event)} className="group mt-2 block">
@@ -157,7 +158,7 @@ function ResearchDistribution({ research }: { research: AnnualResearchReport }) 
             key={group.key}
             type="button"
             onClick={() => scrollToAnchor(`research-group-${group.key}`)}
-            title={`${group.label}：${count} 个精选项目事件，占研究样本 ${share}%`}
+            title={`${group.label}：${count} 个精选事件，占研究样本 ${share}%`}
             className="group rounded-tile border border-line-soft bg-surface-2/60 p-3 text-left transition-colors hover:border-line-strong hover:bg-bg-sunk/45"
           >
             <div className="flex items-start justify-between gap-3">
@@ -239,7 +240,7 @@ function ResearchTimeline({ research, events }: { research: AnnualResearchReport
     <section aria-labelledby="annual-event-timeline" className="mt-10 border-t border-line pt-6">
       <Kicker>年度事件时间轴</Kicker>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-        <h3 id="annual-event-timeline" className="text-ui-title-2 font-semibold text-ink">从首次公开报道回看项目出现顺序</h3>
+        <h3 id="annual-event-timeline" className="text-ui-title-2 font-semibold text-ink">从首次公开报道回看事件出现顺序</h3>
         <span className="text-ui-caption text-ink-3">{research.months.length} 个有案例月份</span>
       </div>
       <p className="mt-2 max-w-[56em] text-ui-body-sm leading-[1.75] text-ink-3">按首次公开报道月份归档，后续阶段留在对应事件链内。</p>
@@ -287,7 +288,7 @@ function ResearchTimeline({ research, events }: { research: AnnualResearchReport
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-caption-sm text-ink-4">
                       <time className="num font-medium text-ink-3" dateTime={event.firstReportedAt}>{event.firstReportedAt.slice(0, 10)}</time>
                       <span className="rounded-full bg-bg-sunk px-2 py-0.5 text-ink-3">{groupForEvent.get(event.id)}</span>
-                      <span>{event.city ?? MACRO_REGION_META[event.macroRegion].shortLabel}</span>
+                      <span>{event.city ?? (event.eventRegion ? ANNUAL_EVENT_REGION_LABEL[event.eventRegion] : MACRO_REGION_META[event.macroRegion].shortLabel)}</span>
                     </div>
                     <IntentLink viewTransition to={eventPath(event)} className="mt-1.5 block text-ui-body-sm font-semibold leading-[1.6] text-ink transition-colors hover:text-accent">{event.title}</IntentLink>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -318,8 +319,8 @@ function ResearchDataTable({ research, events }: { research: AnnualResearchRepor
   const groupForEvent = useMemo(() => new Map(research.groups.flatMap((group) => group.eventIds.map((id) => [id, group.label] as const))), [research.groups]);
   const visible = showAll ? rows : rows.slice(0, 12);
   return (
-    <section id="annual-research-table" aria-label="精选项目事件底表" className="mt-8 scroll-mt-[calc(var(--bar-h)+64px)] rounded-card border border-line-soft bg-surface-2/60 px-4">
-      <AnnualDisclosure label="展开精选项目事件底表" note={`共 ${events.length} 个项目事件`}>
+    <section id="annual-research-table" aria-label="精选事件底表" className="mt-8 scroll-mt-[calc(var(--bar-h)+64px)] rounded-card border border-line-soft bg-surface-2/60 px-4">
+      <AnnualDisclosure label="展开精选事件底表" note={`共 ${events.length} 个事件`}>
         <div className="border-t border-line pt-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <p className="max-w-[46em] text-ui-caption leading-[1.7] text-ink-3">表格与上方分布、时间轴共用同一事件集合；“已报道阶段”按公开材料记录。</p>
@@ -328,9 +329,9 @@ function ResearchDataTable({ research, events }: { research: AnnualResearchRepor
               {research.groups.map((group) => <option key={group.key} value={group.key}>{group.label}（{group.eventIds.length}）</option>)}
             </Select>
           </div>
-          <div className="mt-4 overflow-x-auto border-y border-line bg-surface" tabIndex={0} role="region" aria-label="精选项目事件数据表，可横向滚动">
+          <div className="mt-4 overflow-x-auto border-y border-line bg-surface" tabIndex={0} role="region" aria-label="精选事件数据表，可横向滚动">
             <table className="w-full min-w-[860px] border-collapse text-left text-ui-caption">
-              <caption className="sr-only">精选项目事件：首次与最近报道日期、案例、城市、主分类、已报道阶段和证据等级</caption>
+              <caption className="sr-only">精选事件：首次与最近报道日期、案例、城市、主分类、已报道阶段和证据等级</caption>
               <thead>
                 <tr className="border-b border-line-strong bg-bg-sunk/45 text-ink-3">
                   <th scope="col" className="w-32 px-3 py-3 font-medium">首次 / 最近报道</th>
@@ -349,7 +350,7 @@ function ResearchDataTable({ research, events }: { research: AnnualResearchRepor
                       <IntentLink viewTransition to={eventPath(event)} className="font-semibold leading-[1.6] text-ink transition-colors hover:text-accent">{event.title}</IntentLink>
                       <p className="mt-1 text-ui-caption-sm text-ink-3">{event.subject}</p>
                     </td>
-                    <td className="px-3 py-3 leading-[1.6] text-ink-3">{event.city ?? MACRO_REGION_META[event.macroRegion].shortLabel}</td>
+                    <td className="px-3 py-3 leading-[1.6] text-ink-3">{event.city ?? (event.eventRegion ? ANNUAL_EVENT_REGION_LABEL[event.eventRegion] : MACRO_REGION_META[event.macroRegion].shortLabel)}</td>
                     <td className="px-3 py-3 leading-[1.6] text-ink-3">{groupForEvent.get(event.id) ?? event.topicLabel}</td>
                     <td className="px-3 py-3 leading-[1.7] text-ink-3">{event.timeline.map((entry) => entry.stageLabel).join("、")}</td>
                     <td className="px-3 py-3"><Badge tone="neutral">{event.evidenceGrade} · {event.evidenceGrade === "A" ? "含一手" : "转述"}</Badge></td>
@@ -359,7 +360,7 @@ function ResearchDataTable({ research, events }: { research: AnnualResearchRepor
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 text-ui-caption text-ink-3">
-            <span aria-live="polite">显示 {visible.length} / {rows.length} 个项目事件</span>
+            <span aria-live="polite">显示 {visible.length} / {rows.length} 个事件</span>
             {rows.length > 12 && (
               <button type="button" onClick={() => setShowAll((value) => !value)} className="inline-flex min-h-10 items-center gap-1 font-medium text-accent">
                 {showAll ? "收起至前 12 条" : `显示全部 ${rows.length} 条`} <IconChevronDown size={13} className={showAll ? "rotate-180" : undefined} />

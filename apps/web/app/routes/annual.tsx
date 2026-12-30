@@ -27,7 +27,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
     title: loaderData.title,
     description: loaderData.narrative.executiveSummary.slice(0, 150),
     path: "/annual",
-    image: "/og/pages/annual.png",
+    image: `/og/annual/${loaderData.year}/${loaderData.slug}.png`,
     jsonLd: [
       breadcrumbLd([{ name: SITE.name, path: "/" }, { name: L("年度观察", "Annual"), path: "/annual" }], locale),
     ],
@@ -37,7 +37,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 export default function AnnualLatestPage() {
   const data = useLoaderData<typeof loader>();
   return (
-    <AnnualLayout year={data.year} slug={data.slug} region={data.region} archive={data.archive}>
+    <AnnualLayout year={data.year} slug={data.slug} region={data.region} archive={data.archive} hasExpert={Boolean(data.narrative.expertAssessment || data.narrative.recommendations?.length)}>
       <AnnualPaper data={data} />
     </AnnualLayout>
   );

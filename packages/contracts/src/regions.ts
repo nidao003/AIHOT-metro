@@ -26,7 +26,7 @@ export interface OverseasCityDef {
 
 /**
  * All 46 overseas metro cities covered by current sources (8 APAC, 18 North America, 20 Europe).
- * Note: Hong Kong, Macao, and Taiwan sources belong to `cn` (中国（含港澳台）), NOT here.
+ * Note: Hong Kong, Macao, and Taiwan sources belong to `cn` (中国内地及港澳台地区), NOT here.
  */
 export const OVERSEAS_CITIES: readonly OverseasCityDef[] = [
   // APAC (8)
@@ -441,7 +441,7 @@ export const OVERSEAS_CITIES: readonly OverseasCityDef[] = [
  * HK/TW/MO (`-hk-`, `-tw-`, `-mo-`) are intentionally excluded and stay under `cn`.
  */
 export const OVERSEAS_SOURCE_ID_REGEX_SQL =
-  "^(?:(?:rss|web|json|search|x)-(?:jp|kr|sg|au|in|us|ca|uk|gb|eu|fr|de|es|it|be|ooh|intl|x-metro)-|search-metro-intl$|web-tetsudo-news$|x-(?:alstom|jreast|railway-gazette|siemens-mobility|tokyo-metro)$)";
+  "^(?:(?:rss|web|json|search|x)-(?:jp|kr|sg|au|in|us|ca|uk|gb|eu|fr|de|es|it|nl|se|ch|at|dk|no|fi|ie|be|pl|ooh|intl|x-metro)-|web-(?:tetsudo-news|tokyu-news|jr-cross-retail|jeki-info)$|web-(?:tokyu|jr)-|search-metro-intl$|search-ooh-metro-global$|search-x-metro-global$|search-intl-station-retail$|web-ooh-|x-(?:alstom|jreast|railway-gazette|siemens-mobility|tokyo-metro)$)";
 
 const OVERSEAS_SOURCE_ID_RE = new RegExp(OVERSEAS_SOURCE_ID_REGEX_SQL);
 
@@ -517,10 +517,10 @@ export function matchesRegion(
 }
 
 export function regionLabel(region: RegionKey | null | undefined): string {
-  if (!region || region === "all") return "全部地区";
-  if (region === "cn") return "中国（含港澳台）";
-  if (region === "overseas") return "海外";
-  return CITY_BY_SLUG.get(region)?.label ?? "全部地区";
+  if (!region || region === "all") return "全部区域";
+  if (region === "cn") return "中国内地及港澳台地区";
+  if (region === "overseas") return "海外国家和地区";
+  return CITY_BY_SLUG.get(region)?.label ?? "全部区域";
 }
 
 /**

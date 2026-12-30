@@ -30,7 +30,7 @@ export const SITE = {
    */
   subject: "城轨",
   /** 首页的完整标题（浏览器标签、搜索结果）。 */
-  homeTitle: "MetroHot — 城轨行业动态 · 每日精选与日报",
+  homeTitle: "MetroHot — 城轨行业动态 · 广告媒体与车站商业观察",
   /** 主题目录页（/topics）的标题。 */
   topicsTitle: "城轨主题：车站商业、广告传媒、重点城市与经营业务",
   /** 反馈表单输入框里的示例。 */
@@ -40,7 +40,7 @@ export const SITE = {
   /** 反馈表单邮箱框里的提示。 */
   feedbackEmailHint: "留下邮箱，我们可以回信联系你",
   /** 一句话介绍：搜索引擎、分享卡片、RSS、llms.txt 会用。 */
-  description: `从全国城市轨道交通行业信源中精选值得关注的动态，把同一件事的报道归并到一起，${EDITION_WHEN.daily} 出一份日报。`,
+  description: `观察全球城市轨道交通行业动态，聚焦广告媒体与车站商业经营，把同一件事的报道归并到一起，${EDITION_WHEN.daily} 出一份日报。`,
   /** llmsIntro: null as string | null, */
   llmsIntro: null as string | null,
   /** 一行小字：分享图、海报下方。 */
@@ -137,7 +137,7 @@ export const NAV = {
 /** 条目卡片和详情页上的几处说法和显示。 */
 export const ITEM_COPY = {
   /** 模型写的那句理由叫什么：卡片、详情页、Markdown 导出、给 Agent 的回答和群推送都用它。 */
-  reasonLabel: "推荐理由",
+  reasonLabel: "阅读参考",
   /** 读者在网页和分享图上看不看得到 AI 评分。只管显示：公开 API 和 MCP 的数据照样带 score，后台照常显示。 */
   showScore: true,
 };
@@ -157,9 +157,9 @@ export const ABOUT = {
   /** 页面描述（搜索结果、分享卡片）。 */
   description: `关于 ${SITE.name}：${SITE.description}`,
   /** 大标题：第一行正常颜色，第二行强调色。 */
-  headline: ["城轨行业每天都有新动静，", "值得看的，只有几条。"] as [string, string],
+  headline: ["城轨行业每天都有新动静，", "你最关注哪些。"] as [string, string],
   /** 标题下面的一段话。{sources} 会换成实时的信源数（两边自动加空格，所以 {sources} 两边不写空格）；统计没取到时换成 sourcesFallback。 */
-  lead: `${SITE.name} 替你盯着{sources}个信源：自动盯住信源、精选、把同一件事归到一起，${EDITION_WHEN.daily} 出一份日报。免费，不用注册。`,
+  lead: `${SITE.name} 替你盯着{sources}个行业信源，把同一件事归到一起，${EDITION_WHEN.daily} 出一份日报。当前免费，不用注册。`,
   sourcesFallback: "数百",
   /** 信源河动画下面的四个环节。 */
   steps: {
@@ -181,7 +181,7 @@ export const ABOUT = {
     feishu?: ContactCard;
   },
   /** 页面底部的版权与下架说明，中间接“反馈页”的链接。 */
-  copyright: [`${SITE.name} 是城轨行业聚合摘要和阅读索引，由 OOHForce 开发，原文版权归各来源所有。如果你是来源方，希望更正、下架或调整展示方式，可以通过`, "联系我们。"] as [string, string],
+  copyright: [`${SITE.name} 是城轨行业聚合摘要和阅读索引，由 OOHForce（欧孚士）开发，用于行业交流，暂无商业应用。原文版权归各来源所有。如果你是来源方，希望更正、下架或调整展示方式，可以通过`, "联系我们。"] as [string, string],
   /** 页面底部“使用规则”链接的锚点 id（选填）：外部文档写死过这个锚点就填上，以后不要改。 */
   termsAnchor: null as string | null,
 } as const;
@@ -261,7 +261,7 @@ export const CARDS: Record<string, { kicker: string; title: string; subtitle: st
   daily: { kicker: withSubject("日报"), title: subjectAfter(`每天 ${spokenTime(EDITION_TIMES.daily)}，一份读得完的`, "日报"), subtitle: `${subjectAfter("前一天值得关注的", "动态")}。` },
   weekly: { kicker: withSubject("周报"), title: `一周${REPORTS.entry.noun}，一次看清`, subtitle: "本周的主线、重要发布与值得回看的讨论。" },
   monthly: { kicker: withSubject("月报"), title: "一个月的变化", subtitle: "月度主线与关键事件回顾。" },
-  annual: { kicker: "年度观察", title: "按年回看全球城轨变化", subtitle: "行业年度观察、经营观察与车站商业观察，独立第三方视角动态对比内地、香港与海外。" },
+  annual: { kicker: "年度观察", title: "按年回看全球城轨变化", subtitle: "行业年度观察、广告与媒体经营观察与车站商业观察，基于公开案例对比中国内地、中国港澳台地区与海外国家和地区。" },
   about: { kicker: "关于", title: `关于 ${SITE.name}`, subtitle: SITE.description },
   terms: { kicker: "使用规则", title: `${SITE.name} 使用规则`, subtitle: "网页、API、RSS 与 MCP 的使用范围。" },
   privacy: { kicker: "隐私说明", title: `${SITE.name} 隐私说明`, subtitle: "访问日志、浏览器本地数据与反馈资料的处理方式。" },

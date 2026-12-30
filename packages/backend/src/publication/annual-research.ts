@@ -148,16 +148,16 @@ export function buildAnnualResearch(
     const month = beijingDate(new Date(event.firstReportedAt)).slice(0, 7);
     monthMap.set(month, [...(monthMap.get(month) ?? []), event.id]);
   }
-  const title = slug === "business" ? "广告经营案例研究" : slug === "commercial" ? "车站商业案例研究" : "年度项目事件研究";
+  const title = "年度事件研究";
   const scope = slug === "business"
-    ? "按主要交易角色与项目事实单选归类；同一事件的数字屏、品牌和场景等信息仍保留在案例详情，不重复计数。"
+    ? "按主要交易角色与事件事实单选归类；同一事件的数字媒体、品牌和场景等信息仍保留在事件详情，不重复计数。"
     : slug === "commercial"
       ? "仅含站内及车站附属空间经营事件，不含 TOD、上盖物业和土地综合开发；按已披露实际业态归类，招租未明业态的单列。"
-      : "按年度议题对精选项目事件单选归类，分布用于查看研究样本构成。";
+      : "按年度议题对精选事件单选归类，分布用于查看研究样本构成。";
   return {
     title,
     scope,
-    sampleLabel: `精选 ${events.length} 个项目事件，经议题、区域与图文可读性分层选样；每个事件只进入一个主分类，数量与占比不代表行业规模、自然发生频率或市场份额。`,
+    sampleLabel: `精选 ${events.length} 个事件，经议题、区域与图文可读性分层选样；每个事件只进入一个主分类，数量与占比不代表行业规模、自然发生频率或市场份额。`,
     groups,
     months: [...monthMap.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([month, eventIds]) => ({ month, eventIds })),
   };

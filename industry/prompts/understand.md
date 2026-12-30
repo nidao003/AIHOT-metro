@@ -2,6 +2,10 @@
 
 {{> rules-domain}}
 
+{{> rules-terminology}}
+
+{{> rules-objective-tone}}
+
 {{> rules-anti-hallucination}}
 
 {{> rules-self-contained-title}}

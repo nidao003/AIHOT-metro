@@ -43,10 +43,8 @@ test("failed and restarted comparison procurement preserves both evidence stages
     stories: [{ publicId: "33333333-3333-4333-8333-333333333333", title: "广州地铁票类设计印刷项目首次比选失败后再启比选", digest: null, items: [failure, restarted] }],
     standaloneItems: [failure, restarted],
   });
-  const event = report.events[0]!;
-  assert.equal(event.representativeItem.id, "restarted");
-  assert.deepEqual(event.timeline.map((entry) => entry.stage), ["suspended", "tender"]);
-  assert.deepEqual(event.timeline.map((entry) => entry.item.id), ["failure", "restarted"]);
+  // 比选失败与二次比选程序不确定性高，不再进入年度事件样本（手写第 7 条整改要求）。
+  assert.equal(report.events.length, 0);
 });
 
 test("national passenger digests stay regional and do not become launch events", () => {
@@ -160,7 +158,7 @@ test("annual themes, places and sources only reference selected industry events"
     slug: "business",
     stories: [],
     standaloneItems: [
-      item({ id: "rights", title: "哈尔滨地铁广告全媒体资源公开采购", entityIds: ["hrbdt"] }),
+      item({ id: "rights", title: "哈尔滨地铁广告全媒体资源经营权正式签约", entityIds: ["hrbdt"] }),
       item({ id: "digital", title: "巴黎地铁推出程序化数字广告产品", sourceId: "rss-fr", sourceName: "巴黎媒体", macroRegion: "eu_na", firstParty: false, publishedAt: "2026-02-01T00:00:00.000Z" }),
       item({ id: "governance", title: "深圳地铁启动广告密度整改", entityIds: ["szmc"], publishedAt: "2026-03-01T00:00:00.000Z" }),
     ],
@@ -185,7 +183,7 @@ test("media format topics are not swallowed by generic procurement wording", () 
     slug: "business",
     stories: [],
     standaloneItems: [
-      item({ id: "led", title: "杭州地铁车站LED广告屏项目招标" }),
+      item({ id: "led", title: "杭州地铁推出车站LED联播数字媒体产品" }),
       item({ id: "agency", title: "哈尔滨地铁广告全媒体资源合作代理采购", publishedAt: "2026-02-01T00:00:00.000Z" }),
     ],
   });
@@ -258,7 +256,7 @@ test("advertising research separates brand campaigns, media rights and digital p
       item({ id: "campaign", title: "蚂蚁保联合高圆圆在北京地铁三站投放灯箱广告" }),
       item({ id: "digital", title: "巴黎地铁推出程序化数字广告产品", sourceId: "rss-fr", macroRegion: "eu_na" }),
       item({ id: "awards", title: "港铁广告获Spark Awards 2026十三项奖", summary: "港铁广告由德高贝登运输独家经营。" }),
-      item({ id: "buyer", title: "广州地铁资源经营公司二次招标广告投放服务" }),
+      item({ id: "buyer", title: "广州地铁与品牌方正式签约年度广告投放服务合同" }),
     ],
   });
   const groupFor = (id: string) => report.research.groups.find((group) => group.eventIds.includes(`item:${id}`))?.key;
@@ -477,4 +475,29 @@ test("quarterly balanced sampling preserves Q1-Q4 events in full-year 36-event p
   assert.ok(ids.has("story:00000000-0000-4000-7000-000000000001"));
   assert.ok(ids.has("story:00000000-0000-4000-7000-000000000002"));
   assert.ok(ids.has("story:00000000-0000-4000-7000-000000000003"));
+});
+
+test("finance topic contains only performance events and never tender or activity notices", () => {
+  const shLoss = item({ id: "sh-loss", title: "上海地铁年亏187亿，涨价预计减亏30亿", category: "industry", summary: "财报口径披露票务收入与亏损测算。" });
+  const mtr = item({ id: "mtr-fin", title: "港铁公司公布2025年度经审核业绩", category: "industry" });
+  const hanfu = item({ id: "hanfu", title: "郑州地铁双十一汉服免费乘车活动落幕", category: "industry", summary: "活动当天不少乘客讨论票价优惠。" });
+  const tender = item({ id: "tender", title: "广州地铁票卡采购比选失败后二次比选并再澄清", category: "industry" });
+  const report = buildAnnualIndustry({
+    slug: "overview",
+    stories: [
+      { publicId: "aaaaaaaa-1111-4111-8111-111111111111", title: shLoss.title, digest: null, items: [shLoss] },
+      { publicId: "bbbbbbbb-1111-4111-8111-111111111111", title: mtr.title, digest: null, items: [mtr] },
+      { publicId: "cccccccc-1111-4111-8111-111111111111", title: hanfu.title, digest: null, items: [hanfu] },
+      { publicId: "dddddddd-1111-4111-8111-111111111111", title: tender.title, digest: null, items: [tender] },
+    ],
+    standaloneItems: [],
+  });
+  const fin = report.themes.find((th) => th.key === "finance");
+  const finIds = fin ? fin.eventIds : [];
+  const em = new Map(report.events.map((e) => [e.id, e]));
+  const finTitles = finIds.map((id) => em.get(id)?.title);
+  assert.ok(finTitles.includes(shLoss.title), `finance should include Shanghai loss, got ${JSON.stringify(finTitles)}`);
+  assert.ok(finTitles.includes(mtr.title));
+  assert.ok(!finTitles.includes(hanfu.title), "hanfu activity must not be in finance");
+  assert.ok(!report.events.some((e) => e.title.includes("票卡采购比选失败")), "tender failure story excluded from all events");
 });

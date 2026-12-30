@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  ANNUAL_REGION_FILTERS,
+  ANNUAL_REPORT_REGION_FILTERS,
   ANNUAL_PROJECT_STAGE_LABELS,
   ANNUAL_PROJECT_STAGES,
   MACRO_REGION_META,
@@ -16,6 +16,7 @@ import {
   type AnnualSlug,
   type MacroRegionKey,
 } from "@aihot/contracts/annual";
+import { ANNUAL_EVENT_REGION_LABEL, type AnnualEventRegionFilterKey } from "@aihot/contracts/event-region";
 import { IntentLink } from "../../components/ui/IntentLink";
 import { Badge, SelectedBadge } from "../../components/ui/Badge";
 import { Kicker } from "../../components/ui/Kicker";
@@ -53,24 +54,24 @@ const SOFT_TONE: Record<MacroRegionKey, string> = {
 
 const REGION_FILTER_SHORT_LABEL: Record<AnnualRegionFilter, string> = {
   all: "全部区域",
-  cn: "中国（含港澳台）",
-  overseas: "海外",
+  cn: "中国内地及港澳台地区",
+  overseas: "海外国家和地区",
   mainland: "中国内地",
   hk: "中国香港",
-  tw_mo: "台湾与澳门",
-  jp_apac: "日本与亚太",
-  eu_na: "欧美及其他",
-  hk_tw_mo: "港澳台",
+  tw_mo: "台湾及澳门",
+  jp_apac: "日本及其他亚太地区",
+  eu_na: "欧美及其他国家和地区",
+  hk_tw_mo: "中国港澳台地区",
   europe: "欧洲",
   americas: "美洲",
-  other: "其他区域",
+  other: "其他国家和地区",
 };
 
-export function RegionBadge({ region }: { region: MacroRegionKey }) {
+export function RegionBadge({ region, eventRegion }: { region: MacroRegionKey; eventRegion?: AnnualEventRegionFilterKey }) {
   const meta = MACRO_REGION_META[region];
   return (
     <span className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 text-ui-caption-sm font-medium leading-none ${SOFT_TONE[region]}`}>
-      {meta.shortLabel}
+      {eventRegion ? ANNUAL_EVENT_REGION_LABEL[eventRegion] : meta.shortLabel}
     </span>
   );
 }
@@ -325,7 +326,7 @@ export function RegionWatchSection({
               <span className={`size-2 rounded-full ${BAR_BG[activeRegion.key]}`} aria-hidden="true" />
               <h3 className="text-ui-heading-md font-semibold text-ink">{activeRegion.label}</h3>
               <Badge tone={activeRegion.group === "cn" ? "accent" : "ok"}>
-                {activeRegion.group === "cn" ? "国内含港澳台" : "海外"}
+                {activeRegion.key === "mainland" ? "中国内地" : activeRegion.group === "cn" ? "港澳台地区" : "海外国家和地区"}
               </Badge>
             </div>
             <p className="mt-2 text-ui-body-sm leading-[1.75] text-ink-3">{activeRegion.subtitle}</p>
@@ -464,7 +465,7 @@ export function OperatingFrameworkView({ framework, events = [] }: { framework: 
                 <p className="mt-1.5 text-ui-body-sm leading-[1.75] text-ink-2">{cap.desc}</p>
                 {cap.eventId && eventMap.has(cap.eventId) && (
                   <IntentLink viewTransition to={annualEventPath(eventMap.get(cap.eventId)!)} className="group mt-3 inline-flex max-w-full items-start gap-1 text-ui-caption font-medium text-ink-3 transition-colors hover:text-accent">
-                    <span className="line-clamp-2">对应案例：{eventMap.get(cap.eventId)!.title}</span>
+                    <span className="line-clamp-2">关联事件：{eventMap.get(cap.eventId)!.title}</span>
                     <IconArrowUpRight size={12} className="mt-0.5 shrink-0" />
                   </IntentLink>
                 )}
@@ -595,7 +596,7 @@ export function BenchmarkView({ benchmark, events = [] }: { benchmark: AnnualBen
               <p className="mt-3 text-ui-body-sm leading-[1.75] text-ink-2">{card.summary}</p>
               {card.eventId && eventMap.has(card.eventId) ? (
                 <IntentLink viewTransition to={annualEventPath(eventMap.get(card.eventId)!)} className="group mt-auto inline-flex items-start gap-1.5 pt-4 text-ui-caption font-medium text-accent transition-colors hover:text-accent-ink">
-                  <span className="line-clamp-2">项目事件：{eventMap.get(card.eventId)!.title}</span>
+                  <span className="line-clamp-2">关联事件：{eventMap.get(card.eventId)!.title}</span>
                   <IconArrowUpRight size={13} className="mt-0.5 shrink-0" />
                 </IntentLink>
               ) : card.sampleItem && (
@@ -609,7 +610,7 @@ export function BenchmarkView({ benchmark, events = [] }: { benchmark: AnnualBen
         })}
       </div>
 
-      <AnnualDisclosure label="项目事实与对照边界" note={`${benchmark.learnItems.length + benchmark.boundaryItems.length} 条`} className="border-b border-line">
+      <AnnualDisclosure label="事件事实与对照边界" note={`${benchmark.learnItems.length + benchmark.boundaryItems.length} 条`} className="border-b border-line">
         <div className="grid @[760px]:grid-cols-2">
           <div className="py-4 @[760px]:pr-10">
             <Kicker>{benchmark.learnTitle}</Kicker>
@@ -641,9 +642,9 @@ export function EvidenceAndFooterView({
   boundaries: string[];
 }) {
   const levels = [
-    { grade: "A", badge: "一手事实材料", tone: "ok" as const, title: "主体原发与项目文件", desc: "城轨主体公告、采购与结果文件、合同披露、上市主体财报及原始媒体资料。企业自述效果仍按自述口径阅读。" },
-    { grade: "B", badge: "可信转述", tone: "accent" as const, title: "专业媒体与行业资料", desc: "轨道交通专业媒体、财经媒体与商业传媒报道，保留发布日期、原发链接和对应项目，不替代一手文件。" },
-    { grade: "C", badge: "研究归纳", tone: "amber" as const, title: "年度信号与路径对照", desc: "由多个项目归纳的行业观察和框架分析，与事实材料分层呈现，不构成确定性因果或业绩结论。" },
+    { grade: "A", badge: "一手事实材料", tone: "ok" as const, title: "主体原发与公开文件", desc: "城轨主体公告、成交与签约文件、合同披露、上市主体财报及原始媒体资料。企业自述效果仍按自述口径阅读。" },
+    { grade: "B", badge: "可信转述", tone: "accent" as const, title: "专业媒体与行业资料", desc: "轨道交通专业媒体、财经媒体与商业传媒报道，保留发布日期、原发链接和对应事件，不替代一手文件。" },
+    { grade: "C", badge: "研究归纳", tone: "amber" as const, title: "年度信号与路径对照", desc: "由多个事件归纳的行业观察和框架分析，与事实材料分层呈现，不构成确定性因果或业绩结论。" },
   ];
   const stageDescriptions: Record<(typeof ANNUAL_PROJECT_STAGES)[number], string> = {
     intent: "意向、预招商、规划或批复",
@@ -659,7 +660,7 @@ export function EvidenceAndFooterView({
 
   const verificationSteps = [
     { num: "01", title: "公开信源收录", desc: "汇总海内外城轨官网、招采公告、上市财报与专业媒体公开报道" },
-    { num: "02", title: "同事件去重归并", desc: "同一项目的多家报道合并为一条事件链，不重复计热度" },
+    { num: "02", title: "同事件去重归并", desc: "同一事件的多篇报道合并为一条事件链，不重复计热度" },
     { num: "03", title: "阶段标注与原文留痕", desc: "区分招标、签约、开业、开通等节点，每条事实均可回查原文" },
   ];
 
@@ -714,8 +715,8 @@ export function EvidenceAndFooterView({
         ))}
       </div>
 
-      <AnnualDisclosure label="查看 9 类项目阶段定义" note="招标 / 签约 / 开通等" className="border-b border-line">
-        <p className="max-w-[52em] border-t border-line-soft pt-3 text-ui-caption leading-[1.75] text-ink-4">同一项目可以有多个报道阶段；每个阶段保留独立证据，不自动递推为项目当前状态。</p>
+      <AnnualDisclosure label="查看 9 类事件阶段定义" note="招标 / 签约 / 开通等" className="border-b border-line">
+        <p className="max-w-[52em] border-t border-line-soft pt-3 text-ui-caption leading-[1.75] text-ink-4">同一事件可以有多个报道阶段；每个阶段保留独立证据，不自动递推为事件当前状态。常规招标、比选与工程硬件采购不计入样本。</p>
         <div className="mt-4 grid gap-3 @[640px]:grid-cols-2 @[1040px]:grid-cols-3">
           {ANNUAL_PROJECT_STAGES.map((stage) => (
             <div key={stage} className="border-t border-line-soft pt-3">
@@ -740,7 +741,7 @@ export function EvidenceAndFooterView({
             <Kicker>客观第三方声明</Kicker>
             <p className="mt-4 text-ui-body-sm leading-[1.8] text-ink-2">{thirdPartyStatement}</p>
           </div>
-          <p className="mt-4 text-ui-caption leading-relaxed text-ink-4">所有动态均链接至站内详情页与原始出处，正式引用前请核对原始信源及最新项目状态</p>
+          <p className="mt-4 text-ui-caption leading-relaxed text-ink-4">所有动态均链接至站内详情页与原始出处，正式引用前请核对原始信源及最新事件进展</p>
         </div>
       </div>
     </div>
@@ -841,7 +842,7 @@ export function AnnualArchiveScanner({
             inputClassName="lg:h-11 lg:text-ui-body-sm"
           />
           <select value={region} onChange={(event) => onRegionChange(event.target.value as AnnualRegionFilter)} aria-label="筛选区域" className={selectClass}>
-            {ANNUAL_REGION_FILTERS.map((key) => <option key={key} value={key}>{REGION_FILTER_SHORT_LABEL[key]}</option>)}
+            {ANNUAL_REPORT_REGION_FILTERS.map((key) => <option key={key} value={key}>{REGION_FILTER_SHORT_LABEL[key]}</option>)}
           </select>
           <select value={month ?? "all"} onChange={(event) => onMonthChange(event.target.value === "all" ? null : Number(event.target.value))} aria-label="筛选月份" className={selectClass}>
             <option value="all">全年 12 个月</option>
@@ -885,7 +886,7 @@ export function AnnualArchiveScanner({
               <li key={item.id}>
                 <IntentLink to={`/items/${item.id}`} className="group block py-3">
                   <div className="flex flex-wrap items-center gap-2 text-ui-caption text-ink-4">
-                    <RegionBadge region={item.macroRegion} />
+                    <RegionBadge region={item.macroRegion} eventRegion={item.eventRegion} />
                     {item.selected && <SelectedBadge />}
                     <span className="truncate text-ink-3">{item.sourceName}</span>
                     <span className="num ml-auto shrink-0">{item.publishedAt.slice(0, 10)}</span>

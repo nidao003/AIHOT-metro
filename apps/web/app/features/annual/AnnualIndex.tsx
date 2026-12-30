@@ -92,7 +92,7 @@ function TrackCard({ card }: { card: AnnualCardSummary }) {
       </div>
 
       <div className="mt-auto flex items-end justify-between gap-3 pt-6">
-        <span className="text-ui-caption leading-relaxed text-ink-4">{card.leadEvent ? `${card.leadEvent.topicLabel}${card.leadEvent.city ? ` · ${card.leadEvent.city}` : ""}` : "项目事件 · 原始出处"}</span>
+        <span className="text-ui-caption leading-relaxed text-ink-4">{card.leadEvent ? `${card.leadEvent.topicLabel}${card.leadEvent.city ? ` · ${card.leadEvent.city}` : ""}` : "事件链 · 原始出处"}</span>
         <IntentLink to={`/annual/${card.year}/${card.slug}`} aria-label={`阅读${card.title}`} className="inline-flex h-11 shrink-0 items-center gap-1 rounded-control px-3 text-ui-label font-medium text-accent transition-colors hover:bg-accent-soft">
           进入专题 <IconArrowRight size={15} />
         </IntentLink>
@@ -114,7 +114,7 @@ function AnnualYearView({ year }: { year: AnnualYearGroup }) {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="annual-tracks-title" className="text-ui-heading-lg font-semibold text-ink">按业务线继续阅读</h2>
-              <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">分别查看广告经营与车站商业的项目、案例和经营主体路径</p>
+              <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">分别查看广告媒体经营与车站商业的事件、案例和经营主体路径</p>
             </div>
             <span className="num text-ui-caption text-ink-4">{tracks.length} 个专题</span>
           </div>
@@ -123,7 +123,7 @@ function AnnualYearView({ year }: { year: AnnualYearGroup }) {
       )}
       <footer className="mt-8 border-t border-line pt-4 text-ui-caption leading-[1.75] text-ink-4">
         <p>{year.windowLabel} · 数据截至 {year.asOfDate}</p>
-        <p className="mt-1">年度观察基于公开行业事件与项目材料，证据层级、阶段定义与统计边界详见各篇报告</p>
+        <p className="mt-1">年度观察基于公开行业事件与原始材料，证据层级、阶段定义与统计边界详见各篇报告</p>
       </footer>
     </>
   );
@@ -141,7 +141,7 @@ export function AnnualIndex({ data }: { data: AnnualIndexResponse }) {
           <div className="max-w-[720px]">
             <p className="text-ui-caption font-semibold text-accent">城轨行业年度档案</p>
             <h1 data-page-title="" className="mt-1.5 text-ui-heading-lg font-semibold leading-tight text-ink lg:text-ui-title-2">年度观察</h1>
-            <p className="mt-2 text-ui-body-sm leading-[1.75] text-ink-3">从全年行业事件、城市项目与经营主体路径中，理解线网建设、广告经营与车站商业</p>
+            <p className="mt-2 text-ui-body-sm leading-[1.75] text-ink-3">从全年行业事件、城市动态与经营主体路径中，理解线网建设、广告经营与车站商业</p>
           </div>
           {data.years.length > 1 && (
             <PillTabs size="sm" layoutId="annual-index-year" label="选择观察年份" active={String(year?.year ?? selectedYear)} onSelect={(key) => setSelectedYear(Number(key))} items={data.years.map((item) => ({ key: String(item.year), label: `${item.year} 年` }))} />

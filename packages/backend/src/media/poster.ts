@@ -157,3 +157,86 @@ export async function ensurePosterFile(p: Poster): Promise<{ file: string; relPa
   const loc = await ensurePngFile(`poster-${etag}`, { width: WIDTH, height: HEIGHT }, () => tree(p));
   return { ...loc, etag };
 }
+
+// ---------------------------------------------------------------------------
+// Annual report share poster (1080×1440 PNG)
+// ---------------------------------------------------------------------------
+
+export const ANNUAL_POSTER_TEMPLATE_VERSION = "annual-poster-2026-12-30.1";
+
+export interface AnnualPosterInput {
+  /** Versioned URL opened by the QR code, e.g. https://.../annual/2026/business */
+  url: string;
+  kicker: string;
+  title: string;
+  tagline: string;
+  summary: string;
+  meta: string;
+  date: string;
+}
+
+async function annualTree(p: AnnualPosterInput): Promise<Node> {
+  const title = clamp(p.title, 32);
+  const titleSize = [...title].length > 18 ? 64 : 78;
+  const tagline = clamp(p.tagline, 86);
+  const summary = clamp(p.summary, 110);
+  const qr = `data:image/svg+xml;base64,${Buffer.from(renderSVG(p.url, { border: 0, ecc: "M", blackColor: INK, whiteColor: "#ffffff" })).toString("base64")}`;
+  return h(
+    "div",
+    {
+      width: WIDTH,
+      height: HEIGHT,
+      display: "flex",
+      flexDirection: "column",
+      padding: "80px 88px 68px",
+      fontFamily: "Noto Sans SC",
+      color: INK,
+      backgroundColor: "#F4F6F8",
+      backgroundImage: "radial-gradient(circle at 100% 0%, rgba(36,95,158,0.15), rgba(244,246,248,0) 54%), radial-gradient(circle at 0% 100%, rgba(120,174,232,0.12), rgba(244,246,248,0) 45%)",
+    },
+    [
+      h("div", { display: "flex", alignItems: "center", justifyContent: "space-between" }, [
+        (await brandMark("wordmark.svg", 50)) ?? nameMark(44, INK),
+        h("div", { display: "flex", fontSize: 26, color: WEAK }, p.date),
+      ]),
+      h("div", { display: "flex", alignItems: "center", marginTop: 64 }, [
+        h("div", { width: 12, height: 12, borderRadius: 999, backgroundColor: ACCENT, marginRight: 16 }),
+        h("div", { display: "flex", fontSize: 28, fontWeight: 700, color: ACCENT, letterSpacing: 1 }, clamp(p.kicker, 24)),
+      ]),
+      h("div", { display: "flex", marginTop: 28, fontSize: titleSize, fontWeight: 700, lineHeight: 1.25, color: INK }, title),
+      h("div", { display: "flex", marginTop: 26, fontSize: 33, fontWeight: 700, lineHeight: 1.55, color: ACCENT_INK }, tagline),
+      h(
+        "div",
+        { display: "flex", flexDirection: "column", marginTop: 30, padding: "24px 28px", borderRadius: 24, backgroundColor: "#ffffff", borderLeft: "6px solid #245F9E" },
+        [
+          h("div", { display: "flex", fontSize: 31, lineHeight: 1.55, color: BODY }, summary),
+          h("div", { display: "flex", marginTop: 16, fontSize: 24, color: WEAK }, clamp(p.meta, 48)),
+        ],
+      ),
+      h("div", { display: "flex", flex: 1 }),
+      h(
+        "div",
+        { display: "flex", alignItems: "center", padding: "32px 36px", borderRadius: 32, backgroundColor: "#ffffff", boxShadow: "0 1px 2px rgba(23,39,51,0.06), 0 12px 32px rgba(23,39,51,0.07)" },
+        [
+          h("img", { width: 196, height: 196 }, undefined, { src: qr, width: 196, height: 196 }),
+          h("div", { display: "flex", flexDirection: "column", marginLeft: 40, flex: 1 }, [
+            h("div", { display: "flex", fontSize: 35, fontWeight: 700, color: INK }, "扫码阅读完整年度报告"),
+            h("div", { display: "flex", marginTop: 12, fontSize: 27, lineHeight: 1.5, color: WEAK }, "专题主线、事件链与原始出处一键直达"),
+            h("div", { display: "flex", marginTop: 18, fontSize: 26, color: ACCENT }, SITE_HOST),
+          ]),
+        ],
+      ),
+      h("div", { display: "flex", justifyContent: "center", marginTop: 26, fontSize: 22, color: FAINT }, "基于垂域大模型与数据库的 AI 自动生成 · 第三方客观观察"),
+      h("div", { display: "flex", justifyContent: "center", marginTop: 10, fontSize: 22, color: FAINT }, `${SITE.name} · 不构成投资经营或采购决策建议`),
+    ].filter(Boolean),
+  );
+}
+
+export function annualPosterEtag(p: AnnualPosterInput): string {
+  return createHash("sha256").update(ANNUAL_POSTER_TEMPLATE_VERSION).update(FALLBACK_FONTS.join()).update(JSON.stringify(p)).digest("hex").slice(0, 24);
+}
+
+export async function renderAnnualPoster(p: AnnualPosterInput): Promise<{ png: Buffer; etag: string }> {
+  const etag = annualPosterEtag(p);
+  return { png: await renderPng(`poster-${etag}`, { width: WIDTH, height: HEIGHT }, () => annualTree(p)), etag };
+}

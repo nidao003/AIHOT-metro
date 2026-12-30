@@ -39,6 +39,7 @@ import { originalPostCopy } from "../content/posts.ts";
 import { normalizeStrippedImages } from "../media/imgproxy.ts";
 import { channelOf } from "../publication/rules.ts";
 import { wordingProblems } from "./wording.ts";
+import { applyTerminologyToCopy } from "./terminology.ts";
 
 export { buildMaterial, loadAnalyzeInput, type AnalyzeInputArticle };
 
@@ -450,8 +451,10 @@ async function mendWording(a: AnalyzeInputArticle, w: NonNullable<AnalysisRun["w
   // A copy missing its title or summary waits for a whole one (normalizeAnalysis): nothing to mend, and no text to
   // let a model without the material fill in.
   if ((w.kind !== "understand" && w.kind !== "summarize") || !w.titleZh || !w.summaryZh) return w;
-  const problems = wordingProblems(w);
-  if (!problems.length) return w;
+  // Fixed noun/region swaps are deterministic and cost no model call; remaining tone issues go to mendWording.
+  const fixed = { ...w, ...applyTerminologyToCopy(w) };
+  const problems = wordingProblems(fixed);
+  if (!problems.length) return fixed;
   const t = translateInputOf(a);
   checkAnalysisRunning();
   let res;
@@ -460,7 +463,7 @@ async function mendWording(a: AnalyzeInputArticle, w: NonNullable<AnalysisRun["w
       model: await modelFor("wording"), purpose: "mend_wording", subject: subjectOf(a), promptVersion: PROMPT_VERSIONS.wording, system: MEND_SYSTEM,
       user: [
         `来源：${t.sourceName ?? "（未注明）"}`, `原题：${t.title}`,
-        `中文稿：\n${JSON.stringify({ titleZh: w.titleZh, summaryZh: w.summaryZh, reasonZh: w.reasonZh })}`,
+        `中文稿：\n${JSON.stringify({ titleZh: fixed.titleZh, summaryZh: fixed.summaryZh, reasonZh: fixed.reasonZh })}`,
         `问题：\n${problems.map((p) => `- ${p}`).join("\n")}`,
       ].join("\n\n"),
       schema: MendSchema, temperature: 0.1, maxTokens: 2048, attemptTag: tagged(opts.attemptTag, "wording"),
@@ -471,17 +474,15 @@ async function mendWording(a: AnalyzeInputArticle, w: NonNullable<AnalysisRun["w
     // (seen on the runs page, and asked again the next time the item is analysed); a busy provider is tried again later.
     if (editorialPolicy().reviewAnalysis && providerContentRefused(error)) throw error;
     const kind = failureKind(error);
-    if (kind === "unusable" || kind === "refused") return w;
+    if (kind === "unusable" || kind === "refused") return fixed;
     throw error;
   }
   const copy = finalizeCopy(t, { titleZh: res.data.titleZh, summaryZh: res.data.summaryZh });
-  const mended = { titleZh: copy.titleZh, summaryZh: copy.summaryZh, reasonZh: w.reasonZh === null ? null : res.data.reasonZh || w.reasonZh };
-  const paid = { receiptIds: [...w.receiptIds, res.receiptId], reused: w.reused && res.reused };
-  // A guard that emptied the title or summary (a company the input does not name), a number changed or dropped, or
-  // no fewer such words: the first copy stands.
+  const mended = { titleZh: copy.titleZh, summaryZh: copy.summaryZh, reasonZh: fixed.reasonZh === null ? null : res.data.reasonZh || fixed.reasonZh };
+  const paid = { receiptIds: [...fixed.receiptIds, res.receiptId], reused: fixed.reused && res.reused };
   const numbers = (c: { titleZh: string; summaryZh: string; reasonZh: string | null }) => (`${c.titleZh} ${c.summaryZh} ${c.reasonZh ?? ""}`.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join(" ");
-  if (!mended.titleZh || !mended.summaryZh || numbers(mended) !== numbers(w) || wordingProblems(mended).length >= problems.length) return { ...w, ...paid };
-  return { ...w, ...mended, identityGuard: copy.identityGuard ?? w.identityGuard, ...paid };
+  if (!mended.titleZh || !mended.summaryZh || numbers(mended) !== numbers(fixed) || wordingProblems(mended).length >= problems.length) return { ...fixed, ...paid };
+  return { ...fixed, ...mended, identityGuard: copy.identityGuard ?? fixed.identityGuard, ...paid };
 }
 
 /** The title/summary prompts (articles, long and short posts). */

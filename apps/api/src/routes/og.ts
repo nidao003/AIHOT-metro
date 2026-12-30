@@ -14,7 +14,10 @@ import { loadReport } from "@aihot/backend/publication/reports";
 import { findTopic, TOPIC_GROUPS, TOPICS } from "@aihot/backend/publication/topics";
 import { HEAT_WINDOW_HOURS, loadStoryShare, resolveStory } from "@aihot/backend/publication/stories";
 import { findOgFile, ogCacheRelPath, ogEtag, renderOg, type OgCard } from "@aihot/backend/media/og";
-import { posterEtag, renderPoster } from "@aihot/backend/media/poster";
+import { annualPosterEtag, posterEtag, renderAnnualPoster, renderPoster, type AnnualPosterInput } from "@aihot/backend/media/poster";
+import { loadAnnualDetail } from "@aihot/backend/publication/annual";
+import { ANNUAL_TRACKS, annualRegionFilterLabel, isAnnualSlug, isAnnualYear } from "@aihot/contracts/annual";
+import { siteUrl } from "@aihot/backend/publication/links";
 import { CARDS, REPORTS, SITE, subjectAfter, withSubject } from "@aihot/site";
 import { etagMatches } from "../http/respond.ts";
 import { canAccelRedirect } from "./media.ts";
@@ -189,6 +192,47 @@ function registerIn(app: FastifyInstance, lang: Locale) {
       render: () => renderPoster(poster),
     });
   });
+
+  {
+    app.get(`${og}/annual/:year/:slug.png`, async (req, reply) => {
+      const { year, slug } = req.params as { year: string; slug: string };
+      if (!isAnnualYear(year) || !isAnnualSlug(slug)) return notFound(reply);
+      const data = await loadAnnualDetail(Number(year), slug, "all");
+      if (!data) return notFound(reply);
+      const topics = data.industry.themes.slice(0, 3).map((t) => t.title).join(" · ");
+      return send(req, reply, {
+        kicker: `MetroHot 年度观察 · ${data.year}`,
+        title: data.title,
+        subtitle: data.tagline,
+        meta: topics || `${data.windowLabel} · 截至 ${data.asOfDate}`,
+        accent: slug === "overview" ? "accent" : slug === "business" ? "teal" : "amber",
+      }, 3600, contentImageCache(data.narrative.updatedAt, !data.finalized));
+    });
+
+    app.get(`${og}/annual-poster/:year/:slug.png`, async (req, reply) => {
+      const { year, slug } = req.params as { year: string; slug: string };
+      if (!isAnnualYear(year) || !isAnnualSlug(slug)) return notFound(reply);
+      const data = await loadAnnualDetail(Number(year), slug, "all");
+      if (!data) return notFound(reply);
+      const input: AnnualPosterInput = {
+        url: siteUrl(`/annual/${data.year}/${data.slug}`, "zh"),
+        kicker: `年度观察 · ${annualRegionFilterLabel(data.region)}`,
+        title: data.title,
+        tagline: data.tagline,
+        summary: data.narrative.thesis,
+        meta: `${data.windowLabel} · ${ANNUAL_TRACKS[slug].shortName}`,
+        date: data.finalized ? "全年已定格" : `截至 ${data.asOfDate}`,
+      };
+      const hash = annualPosterEtag(input);
+      return sendPng(req, reply, {
+        tag: `"poster-${hash}"`,
+        fileName: `poster-${hash}`,
+        waiting: false,
+        cacheControl: contentImageCache(data.narrative.updatedAt, !data.finalized),
+        render: () => renderAnnualPoster(input),
+      });
+    });
+  }
 
   app.get(`${og}/reports/:kind/:file`, async (req, reply) => {
     const { kind, file } = req.params as { kind: string; file: string };

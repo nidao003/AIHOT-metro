@@ -12,6 +12,8 @@
 
 {{> rules-domain}}
 
+{{> rules-terminology}}
+
 {{> rules-anti-hallucination}}
 
 输出格式（严格遵守）：

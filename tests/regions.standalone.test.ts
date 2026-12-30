@@ -120,9 +120,9 @@ test("matchesRegion handles all, cn, overseas and single city semantics", () => 
   assert.equal(isRegionKey("overseas"), true);
   assert.equal(isRegionKey("all"), true);
   assert.equal(isRegionKey("mars"), false);
-  assert.equal(regionLabel("all"), "全部地区");
-  assert.equal(regionLabel("cn"), "中国（含港澳台）");
-  assert.equal(regionLabel("overseas"), "海外");
+  assert.equal(regionLabel("all"), "全部区域");
+  assert.equal(regionLabel("cn"), "中国内地及港澳台地区");
+  assert.equal(regionLabel("overseas"), "海外国家和地区");
   assert.equal(regionLabel("new-york"), "纽约");
 });
 

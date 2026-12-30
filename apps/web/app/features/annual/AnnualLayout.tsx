@@ -1,7 +1,7 @@
 // Annual reader shell: mirrors ReportLayout/ReportNav with a sticky left archive + section outline sidebar
 // flush against the site navigation on wide desktops, and pill track switch + outline sheet on narrower screens.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { AnnualArchiveYear, AnnualRegionFilter, AnnualSlug } from "@aihot/contracts/annual";
+import { ANNUAL_DEFAULT_REGION, type AnnualArchiveYear, type AnnualRegionFilter, type AnnualSlug } from "@aihot/contracts/annual";
 import { PillTabs } from "../../components/ui/Tabs";
 import { IntentLink } from "../../components/ui/IntentLink";
 import { BarButton, PhoneBar } from "../../components/shell/PhoneBar";
@@ -13,15 +13,14 @@ import { useCurrentSection } from "../../lib/motion";
 export const ANNUAL_OUTLINE: OutlineEntry[] = [
   { id: "annual-start", mark: "00", text: "年度导读", level: 2 },
   { id: "s-signals", mark: "01", text: "年度信号", level: 2 },
-  { id: "s-research", mark: "02", text: "专题研究", level: 2 },
+  { id: "s-expert", mark: "", text: "谨慎判断与观察建议", level: 3 },
+  { id: "s-research", mark: "02", text: "年度事件研究", level: 2 },
   { id: "s-cities", mark: "03", text: "城市观察", level: 2 },
   { id: "s-cases", mark: "04", text: "案例索引", level: 2 },
   { id: "s-framework", mark: "05", text: "经营体系", level: 2 },
   { id: "s-benchmark", mark: "06", text: "路径对标", level: 2 },
   { id: "s-evidence", mark: "07", text: "证据与口径", level: 2 },
 ];
-
-const SECTION_IDS = ANNUAL_OUTLINE.map((entry) => entry.id);
 
 const TRACK_BADGE: Record<AnnualSlug, { num: string; short: string }> = {
   overview: { num: "01", short: "总览" },
@@ -30,12 +29,12 @@ const TRACK_BADGE: Record<AnnualSlug, { num: string; short: string }> = {
 };
 
 export function annualDetailPath(year: number, slug: AnnualSlug, region: AnnualRegionFilter) {
-  return `/annual/${year}/${slug}${region === "cn" ? "" : `?region=${region}`}`;
+  return `/annual/${year}/${slug}${region === ANNUAL_DEFAULT_REGION ? "" : `?region=${region}`}`;
 }
 
 const TRACK_ITEMS = (year: number, region: AnnualRegionFilter) => [
   { key: "overview" as AnnualSlug, label: "总览", to: annualDetailPath(year, "overview", region), resetScroll: true, prefetchOnPress: true },
-  { key: "business" as AnnualSlug, label: "广告经营", to: annualDetailPath(year, "business", region), resetScroll: true, prefetchOnPress: true },
+  { key: "business" as AnnualSlug, label: "广告媒体", to: annualDetailPath(year, "business", region), resetScroll: true, prefetchOnPress: true },
   { key: "commercial" as AnnualSlug, label: "车站商业", to: annualDetailPath(year, "commercial", region), resetScroll: true, prefetchOnPress: true },
 ];
 
@@ -109,13 +108,14 @@ function AnnualArchiveGroup({ entry, currentYear, slug, region, initiallyOpen }:
   );
 }
 
-function AnnualSidebar({ year, slug, region, archive }: {
+function AnnualSidebar({ year, slug, region, archive, outline }: {
   year: number;
   slug: AnnualSlug;
   region: AnnualRegionFilter;
   archive: AnnualArchiveYear[];
+  outline: OutlineEntry[];
 }) {
-  const [reading, goSection] = useCurrentSection(SECTION_IDS);
+  const [reading, goSection] = useCurrentSection(outline.map((entry) => entry.id));
   const activeId = reading ?? "annual-start";
 
   return (
@@ -141,17 +141,18 @@ function AnnualSidebar({ year, slug, region, archive }: {
         <div className="mt-5 border-b border-line-strong pb-2 pl-1 text-ui-caption-md font-semibold tracking-[0.3em] text-ink">本篇目录</div>
         <nav aria-label="本篇目录" className="pt-2">
           <ul className="space-y-0.5">
-            {ANNUAL_OUTLINE.map((entry) => {
+            {outline.map((entry) => {
               const on = activeId === entry.id;
+              const sub = entry.level > 2;
               return (
                 <li key={entry.id}>
                   <button
                     type="button"
                     onClick={() => goSection(entry.id)}
                     aria-current={on ? "location" : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-tile px-2.5 py-2 text-left text-ui-caption-lg transition-colors ${on ? "bg-accent-soft font-semibold text-ink" : "text-ink-2 hover:bg-bg-sunk hover:text-ink"}`}
+                    className={`flex w-full items-center gap-2.5 rounded-tile ${sub ? "pl-8 pr-2.5 py-1.5 text-ui-caption" : "px-2.5 py-2 text-ui-caption-lg"} text-left transition-colors ${on ? "bg-accent-soft font-semibold text-ink" : "text-ink-2 hover:bg-bg-sunk hover:text-ink"}`}
                   >
-                    <span className={`num w-5 shrink-0 text-ui-caption-md font-semibold ${on ? "text-accent" : "text-ink-4"}`}>{entry.mark}</span>
+                    {!sub && <span className={`num w-5 shrink-0 text-ui-caption-md font-semibold ${on ? "text-accent" : "text-ink-4"}`}>{entry.mark}</span>}
                     <span className="min-w-0 truncate">{entry.text}</span>
                   </button>
                 </li>
@@ -164,22 +165,24 @@ function AnnualSidebar({ year, slug, region, archive }: {
   );
 }
 
-export function AnnualLayout({ year, slug, region, archive, children }: {
+export function AnnualLayout({ year, slug, region, archive, hasExpert = true, children }: {
   year: number;
   slug: AnnualSlug;
   region: AnnualRegionFilter;
   archive: AnnualArchiveYear[];
+  hasExpert?: boolean;
   children: ReactNode;
 }) {
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const outline = hasExpert ? ANNUAL_OUTLINE : ANNUAL_OUTLINE.filter((entry) => entry.id !== "s-expert");
 
   return (
     <div className="report-shell lg:-mx-5 lg:-mb-[72px] lg:-mt-6 lg:flex lg:min-h-dvh wide:-mx-7">
-      <AnnualSidebar year={year} slug={slug} region={region} archive={archive} />
+      <AnnualSidebar year={year} slug={slug} region={region} archive={archive} outline={outline} />
       <div className="min-w-0 flex-1 pb-6 lg:flex lg:flex-col lg:items-center lg:px-10 lg:pb-16 lg:pt-9">
         <PhoneBar
           center={<AnnualTrackSwitch year={year} slug={slug} region={region} phone layoutId="annual-track-phone" />}
-          actions={<BarButton label="本期目录" onClick={() => setOutlineOpen(true)}><IconList size={21} /></BarButton>}
+          actions={<BarButton label="本篇目录" onClick={() => setOutlineOpen(true)}><IconList size={21} /></BarButton>}
         />
         <div className="hidden w-full max-w-[1160px] items-center justify-between gap-4 pb-3 lg:flex side:hidden">
           <div className="flex min-w-0 items-center gap-3">
@@ -219,7 +222,7 @@ export function AnnualLayout({ year, slug, region, archive, children }: {
           </nav>
         )}
 
-        <OutlineSheet title="本期目录" open={outlineOpen} onClose={() => setOutlineOpen(false)} outline={ANNUAL_OUTLINE} />
+        <OutlineSheet title="本篇目录" open={outlineOpen} onClose={() => setOutlineOpen(false)} outline={outline} />
         <div className="w-full lg:max-w-[1160px]">{children}</div>
       </div>
     </div>

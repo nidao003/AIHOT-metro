@@ -17,7 +17,7 @@ export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 export async function loader({ params, request }: Route.LoaderArgs) {
   const { year, slug } = params;
   const requestedRegion = new URL(request.url).searchParams.get("region");
-  const region = isAnnualRegionFilter(requestedRegion) ? requestedRegion : ANNUAL_DEFAULT_REGION;
+  const region = requestedRegion === "cn" ? ANNUAL_DEFAULT_REGION : isAnnualRegionFilter(requestedRegion) ? requestedRegion : ANNUAL_DEFAULT_REGION;
   const data = await loadOr404<AnnualDetailResponse>(
     `/api/site/annual/${encodeURIComponent(year)}/${encodeURIComponent(slug)}?region=${encodeURIComponent(region)}`,
     { signal: request.signal },
@@ -33,7 +33,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
     title: loaderData.title,
     description: loaderData.narrative.executiveSummary.slice(0, 150),
     path: `/annual/${loaderData.year}/${loaderData.slug}${loaderData.region === ANNUAL_DEFAULT_REGION ? "" : `?region=${loaderData.region}`}`,
-    image: "/og/pages/annual.png",
+    image: `/og/annual/${loaderData.year}/${loaderData.slug}.png`,
     jsonLd: [
       breadcrumbLd(
         [
@@ -50,7 +50,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 export default function AnnualDetailPage() {
   const data = useLoaderData<typeof loader>();
   return (
-    <AnnualLayout year={data.year} slug={data.slug} region={data.region} archive={data.archive}>
+    <AnnualLayout year={data.year} slug={data.slug} region={data.region} archive={data.archive} hasExpert={Boolean(data.narrative.expertAssessment || data.narrative.recommendations?.length)}>
       <AnnualPaper data={data} />
     </AnnualLayout>
   );

@@ -7,9 +7,9 @@ import { IconDownload, IconShare } from "../../components/icons";
 import { ogPath, useLocale, useT } from "../../lib/i18n";
 import { inWeChat } from "./ReaderTools";
 
-export default function PosterSheet({ id, title, open, onClose }: { id: string; title: string; open: boolean; onClose: () => void }) {
+export default function PosterSheet({ id, title, open, onClose, srcPath }: { id: string; title: string; open: boolean; onClose: () => void; srcPath?: string }) {
   const t = useT();
-  const src = ogPath(`/og/posters/${id}.png`, useLocale());
+  const src = srcPath ?? ogPath(`/og/posters/${id}.png`, useLocale());
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [canShareFile, setCanShareFile] = useState(false);

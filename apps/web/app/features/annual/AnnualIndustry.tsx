@@ -13,6 +13,7 @@ import {
   type AnnualSourceEntry,
   type AnnualTrendItem,
 } from "@aihot/contracts/annual";
+import { ANNUAL_EVENT_REGION_LABEL } from "@aihot/contracts/event-region";
 import { beijingDate } from "@aihot/contracts/time";
 import { Badge } from "../../components/ui/Badge";
 import { EmptyState } from "../../components/ui/Page";
@@ -31,7 +32,7 @@ function eventPath(event: AnnualProjectEvent) {
 function EventMeta({ event }: { event: AnnualProjectEvent }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-ui-caption text-ink-4">
-      <span>{MACRO_REGION_META[event.macroRegion].shortLabel}</span>
+      <span>{event.eventRegion ? ANNUAL_EVENT_REGION_LABEL[event.eventRegion] : MACRO_REGION_META[event.macroRegion].shortLabel}</span>
       <span className="text-ink-3">{event.topicLabel}</span>
       {event.city && <span>{event.city}</span>}
       <span className="num ml-auto shrink-0">{event.lastReportedAt.slice(0, 10)}</span>
@@ -93,7 +94,7 @@ export function AnnualEventFeature({ event, lead = false, reason, className = ""
             <div className="mb-2.5 flex flex-wrap items-center gap-2">
               <Badge tone="accent">年度焦点事件</Badge>
               <Badge tone="neutral">{event.topicLabel}</Badge>
-              <span className="text-ui-caption text-ink-4">{MACRO_REGION_META[event.macroRegion].shortLabel}</span>
+              <span className="text-ui-caption text-ink-4">{event.eventRegion ? ANNUAL_EVENT_REGION_LABEL[event.eventRegion] : MACRO_REGION_META[event.macroRegion].shortLabel}</span>
               {event.city && <span className="text-ui-caption text-ink-4">{event.city}</span>}
               <span className="num ml-auto shrink-0 text-ui-caption text-ink-4">{event.lastReportedAt.slice(0, 10)}</span>
             </div>
@@ -104,7 +105,7 @@ export function AnnualEventFeature({ event, lead = false, reason, className = ""
             </IntentLink>
             {reason && (
               <p className="mt-2.5 border-l-2 border-accent/60 pl-2.5 text-ui-caption font-medium leading-[1.6] text-ink-2">
-                年度入选：{reason}
+                入选依据：{reason}
               </p>
             )}
             <p className="mt-2.5 line-clamp-3 text-ui-body-sm leading-[1.8] text-ink-2">{event.fact}</p>
@@ -132,7 +133,7 @@ export function AnnualEventFeature({ event, lead = false, reason, className = ""
       </IntentLink>
       {reason && (
         <p className="mt-2 border-l-2 border-accent/55 pl-2 text-ui-caption-sm leading-[1.6] text-ink-3">
-          年度入选：{reason}
+          入选依据：{reason}
         </p>
       )}
       <p className="mt-2 line-clamp-2 text-ui-body-sm leading-[1.75] text-ink-2">{event.fact}</p>
@@ -229,11 +230,13 @@ export function AnnualSignalGrid({
   events,
   trends = [],
   onSelectTopic,
+  onSelectCases,
 }: {
   themes: AnnualIndustryTheme[];
   events: AnnualProjectEvent[];
   trends?: AnnualTrendItem[];
   onSelectTopic: (topic: string) => void;
+  onSelectCases?: (caseIds: string[], label: string) => void;
 }) {
   const useAi = trends.length > 0;
   const signals: SignalItem[] = useAi
@@ -275,9 +278,13 @@ export function AnnualSignalGrid({
             <p className="mt-3 text-ui-body leading-[1.85] text-ink-2">{lead.summary}</p>
             <EventCases eventIds={lead.eventIds} events={events} limit={3} />
             <SignalDisclosure signal={lead} events={events} includeCases={false} />
-            {lead.topicKey && (
+            {lead.topicKey ? (
               <button type="button" onClick={() => onSelectTopic(lead.topicKey!)} className="mt-2 inline-flex min-h-11 items-center gap-1 self-start text-ui-label font-medium text-accent transition-colors hover:text-accent-ink">
-                查看同类项目 <IconArrowRight size={14} />
+                查看同类事件 <IconArrowRight size={14} />
+              </button>
+            ) : onSelectCases && (
+              <button type="button" onClick={() => onSelectCases(lead.eventIds, lead.title)} className="mt-2 inline-flex min-h-11 items-center gap-1 self-start text-ui-label font-medium text-accent transition-colors hover:text-accent-ink">
+                查看关联事件（{lead.eventIds.length}） <IconArrowRight size={14} />
               </button>
             )}
           </article>
@@ -297,7 +304,16 @@ export function AnnualSignalGrid({
                 <button type="button" onClick={() => onSelectTopic(signal.topicKey!)} className="mt-auto inline-flex min-h-10 items-center gap-1 self-start pt-2 text-ui-caption font-medium text-ink-3 transition-colors hover:text-accent">
                   查看案例 <IconArrowRight size={13} />
                 </button>
-              ) : <SignalDisclosure signal={signal} events={events} />}
+              ) : (
+                <div className="mt-auto pt-1">
+                  {onSelectCases && (
+                    <button type="button" onClick={() => onSelectCases(signal.eventIds, signal.title)} className="inline-flex min-h-10 items-center gap-1 self-start text-ui-caption font-medium text-accent transition-colors hover:text-accent-ink">
+                      查看关联事件（{signal.eventIds.length}） <IconArrowRight size={13} />
+                    </button>
+                  )}
+                  <SignalDisclosure signal={signal} events={events} />
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -318,6 +334,10 @@ export function AnnualSignalGrid({
               {signal.topicKey ? (
                 <button type="button" onClick={() => onSelectTopic(signal.topicKey!)} className="inline-flex min-h-11 items-center gap-1 self-start text-ui-caption font-medium text-ink-3 transition-colors hover:text-accent">
                   {signal.eventIds.length} 个案例 <IconArrowRight size={13} />
+                </button>
+              ) : onSelectCases ? (
+                <button type="button" onClick={() => onSelectCases(signal.eventIds, signal.title)} className="inline-flex min-h-11 items-center gap-1 self-start text-ui-caption font-medium text-accent transition-colors hover:text-accent-ink">
+                  查看关联事件（{signal.eventIds.length}） <IconArrowRight size={13} />
                 </button>
               ) : <span className="self-start py-3 text-ui-caption text-ink-4">{signal.eventIds.length} 个案例</span>}
             </article>
@@ -341,15 +361,21 @@ export function AnnualExpertPerspective({
 }) {
   if (!assessment && !recommendations.length) return null;
   return (
-    <section id="s-expert" aria-label="核心判断与行动建议" className="scroll-mt-[calc(var(--bar-h)+64px)] pt-3 pb-4">
+    <section id="s-expert" aria-label="谨慎判断与观察建议" className="scroll-mt-[calc(var(--bar-h)+64px)] pt-3 pb-4">
       <div className="rounded-card border border-amber/25 border-l-[3px] border-l-amber bg-amber-soft/45 p-5 @[880px]:p-6">
         <div className="grid gap-5 @[880px]:grid-cols-[minmax(0,1.35fr)_minmax(240px,1fr)]">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <Kicker>核心判断与行动建议</Kicker>
-              <Badge tone="amber">决策参考</Badge>
+              <Kicker>谨慎判断与观察建议</Kicker>
+              <Badge tone="amber">AI 自动生成</Badge>
             </div>
-            {assessment && <p className="mt-3 max-w-[46em] text-ui-body-lg font-medium leading-[1.85] text-ink [text-wrap:pretty]">{assessment}</p>}
+            {assessment && (
+              <p className="mt-3 max-w-[46em] text-ui-body-lg font-medium leading-[1.85] text-ink [text-wrap:pretty]">
+                {assessment.startsWith("基于公开案例的谨慎判断") ? (
+                  <><span className="font-semibold text-accent">基于公开案例的谨慎判断：</span>{assessment.replace(/^基于公开案例的谨慎判断[:：]?\s*/, "")}</>
+                ) : assessment}
+              </p>
+            )}
           </div>
           {observedSignals.length > 0 && (
             <details className="group self-start border-t border-amber/20 pt-2 @[880px]:border-l @[880px]:border-t-0 @[880px]:pl-5 @[880px]:pt-0">
@@ -498,7 +524,7 @@ export function PlaceWatchSection({
           </div>
           <h3 className="mt-4 text-ui-title-2 font-semibold text-ink">{active.label}</h3>
           <p className="mt-2 text-ui-body-sm leading-[1.75] text-ink-3">
-            {active.kind === "city" ? "以可识别的城市项目为观察单位；跨城项目同时进入相关城市索引，并保留多城标识。" : "区域层事件保留原有地域范围，不归入单一城市。"}
+            {active.kind === "city" ? "以可识别城市的事件为观察单位；跨城事件同时进入相关城市索引，并保留多城标识。" : "区域层事件保留原有地域范围，不归入单一城市。"}
           </p>
           <div className="mt-5 flex flex-wrap gap-1.5">
             {topics.map((topic) => <span key={topic} className="rounded-full bg-bg-sunk px-2.5 py-1 text-ui-caption text-ink-2">{topic}</span>)}
@@ -540,7 +566,7 @@ function ProjectEventDisclosure({ event }: { event: AnnualProjectEvent }) {
             <time dateTime={event.lastReportedAt} className="num @[640px]:hidden">{event.lastReportedAt.slice(5, 10)}</time>
             <span className="text-ink-3">{event.topicLabel}</span>
             {event.city && <span>{event.city}</span>}
-            <span>{event.grouping === "story" ? "项目事件链" : "单篇观察"}</span>
+            <span>{event.grouping === "story" ? "事件链" : "单篇观察"}</span>
             <span className="inline-flex items-center gap-1">
               <span className={`size-1.5 rounded-full ${event.evidenceGrade === "A" ? "bg-ok" : "bg-line-strong"}`} aria-hidden="true" />
               {event.evidenceGrade === "A" ? "一手材料" : "可信转述"}
@@ -601,6 +627,10 @@ export function AnnualCaseExplorer({
   onTopicChange,
   onPlaceChange,
   onAreaChange,
+  caseIds = null,
+  caseFilterLabel = null,
+  onClearCaseFilter,
+  regionLabelText,
 }: {
   events: AnnualProjectEvent[];
   themes: AnnualIndustryTheme[];
@@ -611,11 +641,17 @@ export function AnnualCaseExplorer({
   onTopicChange: (topic: string) => void;
   onPlaceChange: (place: string) => void;
   onAreaChange: (area: AnnualAreaFilter) => void;
+  caseIds?: string[] | null;
+  caseFilterLabel?: string | null;
+  onClearCaseFilter?: () => void;
+  regionLabelText: string;
 }) {
   const [order, setOrder] = useState<"desc" | "asc">("desc");
   const [evidence, setEvidence] = useState<EvidenceFilter>("all");
   const [query, setQuery] = useState("");
-  const filterKey = `${area}|${topic}|${place}|${evidence}|${order}|${query}`;
+  const caseIdSet = useMemo(() => (caseIds?.length ? new Set(caseIds) : null), [caseIds]);
+  const caseIdsKey = caseIds?.join(",") ?? "";
+  const filterKey = `${area}|${topic}|${place}|${evidence}|${order}|${query}|${caseIdsKey}`;
   const [display, setDisplay] = useState({ key: "", count: 12 });
   const visibleCount = display.key === filterKey ? display.count : 12;
   const areas = useMemo(() => ANNUAL_AREA_KEYS.map((key) => {
@@ -637,6 +673,7 @@ export function AnnualCaseExplorer({
       if (area !== "all" && !areaEventIds.has(event.id)) return false;
       if (topic !== "all" && event.topicKey !== topic) return false;
       if (place !== "all" && !placeEvents.has(event.id)) return false;
+      if (caseIdSet && !caseIdSet.has(event.id)) return false;
       if (evidence === "A" && event.evidenceGrade !== "A") return false;
       if (evidence === "story" && event.grouping !== "story") return false;
       if (needle) {
@@ -645,7 +682,7 @@ export function AnnualCaseExplorer({
       }
       return true;
     });
-  }, [events, area, areaEventIds, topic, place, placeEvents, evidence, query]);
+  }, [events, area, areaEventIds, topic, place, placeEvents, evidence, query, caseIdSet]);
   const groups = useMemo(() => {
     const sorted = [...filtered].sort((a, b) => order === "desc" ? b.lastReportedAt.localeCompare(a.lastReportedAt) : a.lastReportedAt.localeCompare(b.lastReportedAt)).slice(0, visibleCount);
     const map = new Map<AnnualAreaKey | "cross", Map<string, AnnualProjectEvent[]>>();
@@ -663,14 +700,15 @@ export function AnnualCaseExplorer({
       return ANNUAL_AREA_KEYS.indexOf(a) - ANNUAL_AREA_KEYS.indexOf(b);
     }).map(([key, monthMap]) => ({ key, months: [...monthMap.entries()] }));
   }, [filtered, order, visibleCount, area, eventAreas]);
-  const swapped = useSwapped(`${area}:${topic}:${place}:${evidence}:${order}:${query}`);
-  const hasFilters = area !== "all" || topic !== "all" || place !== "all" || evidence !== "all" || !!query;
+  const swapped = useSwapped(`${area}:${topic}:${place}:${evidence}:${order}:${query}:${caseIdsKey}`);
+  const hasFilters = area !== "all" || topic !== "all" || place !== "all" || evidence !== "all" || !!query || Boolean(caseIdSet);
   const reset = () => {
     onAreaChange("all");
     onTopicChange("all");
     onPlaceChange("all");
     setEvidence("all");
     setQuery("");
+    onClearCaseFilter?.();
   };
   const changeArea = (next: string) => {
     onAreaChange(next as AnnualAreaFilter);
@@ -678,8 +716,47 @@ export function AnnualCaseExplorer({
   };
   const areaOptions = area === "all" ? areas : areas.filter((item) => item.key === area);
 
+  const topicLabel = topic !== "all" ? themes.find((t) => t.key === topic)?.title ?? topic : null;
+  const placeLabel = place !== "all" ? places.find((pl) => pl.key === place)?.label ?? place : null;
   return (
     <div className="py-6">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 text-ui-caption">
+        <span className="font-medium text-ink-3">当前筛选：</span>
+        <span className="inline-flex items-center rounded-full bg-bg-sunk px-2.5 py-1 text-ink-2">区域：{regionLabelText}</span>
+        {caseFilterLabel && caseIdSet && (
+          <button type="button" onClick={onClearCaseFilter} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 font-medium text-accent hover:underline">
+            关联事件：{caseFilterLabel}（{caseIdSet.size} 个） <IconClose size={11} />
+          </button>
+        )}
+        {topicLabel && (
+          <button type="button" onClick={() => onTopicChange("all")} className="inline-flex items-center gap-1 rounded-full bg-bg-sunk px-2.5 py-1 text-ink-2 hover:text-accent">
+            议题：{topicLabel} <IconClose size={11} />
+          </button>
+        )}
+        {placeLabel && (
+          <button type="button" onClick={() => onPlaceChange("all")} className="inline-flex items-center gap-1 rounded-full bg-bg-sunk px-2.5 py-1 text-ink-2 hover:text-accent">
+            城市/区域：{placeLabel} <IconClose size={11} />
+          </button>
+        )}
+        {area !== "all" && (
+          <button type="button" onClick={() => onAreaChange("all")} className="inline-flex items-center gap-1 rounded-full bg-bg-sunk px-2.5 py-1 text-ink-2 hover:text-accent">
+            片区：{ANNUAL_AREA_META[area as AnnualAreaKey]?.shortLabel ?? area} <IconClose size={11} />
+          </button>
+        )}
+        {evidence !== "all" && (
+          <button type="button" onClick={() => setEvidence("all")} className="inline-flex items-center gap-1 rounded-full bg-bg-sunk px-2.5 py-1 text-ink-2 hover:text-accent">
+            材料：{evidence === "A" ? "含一手材料" : "事件链"} <IconClose size={11} />
+          </button>
+        )}
+        {query.trim() && (
+          <button type="button" onClick={() => setQuery("")} className="inline-flex items-center gap-1 rounded-full bg-bg-sunk px-2.5 py-1 text-ink-2 hover:text-accent">
+            搜索：{query.trim()} <IconClose size={11} />
+          </button>
+        )}
+        {hasFilters && (
+          <button type="button" onClick={reset} className="ml-auto font-medium text-accent hover:underline">清除全部筛选</button>
+        )}
+      </div>
       <div className="rounded-card border border-line-soft bg-surface-2/75 p-4 @[640px]:p-5">
         <div className="border-b border-line pb-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -710,7 +787,7 @@ export function AnnualCaseExplorer({
             />
           </div>
           <div className="shrink-0">
-            <Select value={order} onChange={(event) => setOrder(event.target.value as "desc" | "asc")} aria-label="项目事件排序">
+            <Select value={order} onChange={(event) => setOrder(event.target.value as "desc" | "asc")} aria-label="事件排序">
               <option value="desc">最新在前</option>
               <option value="asc">最早在前</option>
             </Select>
@@ -718,7 +795,7 @@ export function AnnualCaseExplorer({
         </div>
 
         <div className="grid gap-3 border-b border-line py-4 @[760px]:grid-cols-[minmax(0,1fr)_220px]">
-          <FilterSearch value={query} onChange={setQuery} type="search" aria-label="搜索年度项目案例" placeholder="搜索项目、主体、城市或事实" className="min-w-0" />
+          <FilterSearch value={query} onChange={setQuery} type="search" aria-label="搜索年度事件案例" placeholder="搜索事件、主体、城市或事实" className="min-w-0" />
           <Select value={place} onChange={(event) => onPlaceChange(event.target.value)} aria-label="筛选城市或区域">
             <option value="all">{area === "all" ? "全部城市与区域" : "本片区全部城市与区域"}</option>
             {areaOptions.map((entry) => (
@@ -739,7 +816,7 @@ export function AnnualCaseExplorer({
             items={[
               { key: "all", label: "全部材料", count: events.length },
               { key: "A", label: "含一手材料", count: events.filter((event) => event.evidenceGrade === "A").length },
-              { key: "story", label: "项目事件链", count: events.filter((event) => event.grouping === "story").length },
+              { key: "story", label: "事件链", count: events.filter((event) => event.grouping === "story").length },
             ]}
           />
           {hasFilters && (
@@ -750,19 +827,19 @@ export function AnnualCaseExplorer({
         </div>
 
         <div aria-live="polite" className="border-t border-line py-2 text-ui-caption text-ink-4">
-          显示 {Math.min(visibleCount, filtered.length)} / 共 {filtered.length} 个项目事件或单篇观察
+          显示 {Math.min(visibleCount, filtered.length)} / 共 {filtered.length} 个事件或单篇观察
         </div>
         <div key={filterKey} className={swapped ? "anim-fade-in" : undefined}>
           {groups.length === 0 ? (
-            <EmptyState title="当前条件下没有匹配的项目案例" action={<button type="button" onClick={reset} className="h-11 rounded-control border border-line px-4 text-ui-label text-ink-2">清除筛选</button>}>
+            <EmptyState title="当前条件下没有匹配的事件案例" action={<button type="button" onClick={reset} className="h-11 rounded-control border border-line px-4 text-ui-label text-ink-2">清除筛选</button>}>
               可更换片区、议题、城市或证据类型
             </EmptyState>
           ) : groups.map((group) => {
-            const groupLabel = group.key === "cross" ? "跨片区项目" : ANNUAL_AREA_META[group.key].label;
-            const groupSubtitle = group.key === "cross" ? "同一项目明确涉及多个片区，保留完整多城事件链" : ANNUAL_AREA_META[group.key].subtitle;
+            const groupLabel = group.key === "cross" ? "跨片区事件" : ANNUAL_AREA_META[group.key].label;
+            const groupSubtitle = group.key === "cross" ? "同一事件明确涉及多个片区，保留完整多城事件链" : ANNUAL_AREA_META[group.key].subtitle;
             const groupCount = group.months.reduce((total, [, monthEvents]) => total + monthEvents.length, 0);
             return (
-              <section key={group.key} aria-label={`${groupLabel}项目案例`} className="border-b border-line last:border-b-0">
+              <section key={group.key} aria-label={`${groupLabel}事件案例`} className="border-b border-line last:border-b-0">
                 <div className="flex flex-wrap items-end justify-between gap-2 border-y border-line bg-bg-sunk/35 py-3">
                   <div>
                     <h3 className="text-ui-body font-semibold text-ink">{groupLabel}</h3>
@@ -771,7 +848,7 @@ export function AnnualCaseExplorer({
                   <span className="num text-ui-caption text-ink-4">当前显示 {groupCount} 个</span>
                 </div>
                 {group.months.map(([month, monthEvents]) => (
-                  <section key={month} aria-label={`${groupLabel} ${month} 项目案例`}>
+                  <section key={month} aria-label={`${groupLabel} ${month} 事件案例`}>
                     <h4 className="border-b border-line-soft py-2 text-ui-caption font-medium text-ink-3">{month.replace("-", " 年 ")} 月</h4>
                     <div>
                       {monthEvents.map((event) => <ProjectEventDisclosure key={event.id} event={event} />)}

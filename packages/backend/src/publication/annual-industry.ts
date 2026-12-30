@@ -18,6 +18,7 @@ import {
   type AnnualProjectTimelineEntry,
   type AnnualSlug,
 } from "@aihot/contracts/annual";
+import { EVENT_CITY_LABEL_PATTERNS } from "@aihot/contracts/event-region";
 import { beijingParts } from "@aihot/contracts/time";
 import { annualResearchGroupKeyForEvent, buildAnnualResearch } from "./annual-research.ts";
 
@@ -34,12 +35,13 @@ interface TopicDefinition extends Omit<AnnualIndustryTheme, "eventIds"> {
 }
 
 const sharedBoundary = "这里归纳公开事件涉及的行业行为，不把个案外推为市场普及率、营收变化或经营成效。";
+const FINANCE_PERF_RE = /财报|年报|年度业绩|经审核业绩|中期业绩|季报|半年报|营收|营业收入|净利润|净利|亏损|盈利|年亏|月亏|利润|税前|股东应占|股息|分红|票务收入|非票务收入|广告收入|商业收入|租赁收入|租金收入|经营业绩|财政补[贴助]|债券发行|发债|融资规模|资产重组/;
 
 const OVERVIEW_TOPICS: TopicDefinition[] = [
-  { key: "construction", title: "线网建设与存量更新", question: "年度建设、开通与更新项目推进到什么阶段？", summary: "公开事件覆盖规划批复、工程建设、新线开通与既有设施更新，各项目按原文披露节点呈现。", boundary: "规划、开工、通车与验收是不同节点，不能相互替代。", categories: ["planning-construction"] },
+  { key: "construction", title: "线网建设与存量更新", question: "年度建设、开通与更新事件推进到什么阶段？", summary: "公开事件覆盖规划批复、工程建设、新线开通与既有设施更新，各事件按原文披露节点呈现。", boundary: "规划、开工、通车与验收是不同节点，不能相互替代。", categories: ["planning-construction"] },
   { key: "operations", title: "运营服务与客流组织", question: "运营主体在运力、服务和安全方面做了什么？", summary: "公开事件涉及运行组织、客流保障、服务调整与安全治理，反映不同场景下的运营动作。", boundary: "单次客流或保障安排不代表全年运营效率，也不构成城市间优劣比较。", categories: ["operations-safety", "passenger-flow"] },
-  { key: "business", title: "非票务经营与资源开发", question: "广告、商业与 TOD 项目出现了哪些实际动作？", summary: "广告媒体、站内商业与 TOD 项目共同构成非票务经营的事件观察面。", boundary: "项目披露不等于收入确认，资源开发节点不等于经营收益。", categories: ["metro-advertising", "station-retail", "tod-development"] },
-  { key: "finance", title: "经营主体与业绩披露", question: "经营主体公开了哪些业绩、合作与资产信息？", summary: "上市主体、运营集团与相关合作方披露了业绩、合同、投资和经营安排。", boundary: "合同额、营业收入、回款与利润属于不同口径，保持分列。", categories: ["industry"] },
+  { key: "business", title: "非票务 / 资源经营", question: "广告媒体、车站商业与资源经营出现了哪些实际动作？", summary: "广告媒体与站内商业共同构成非票务业务的事件观察面；TOD 及物业相关动作纳入资源经营视角并列观察。", boundary: "非票务业务（偏港铁商业与广告口径，一般不含 TOD）与资源经营（国内口径常含 TOD）边界不同、并列呈现不作合并；单宗交易不等于收入确认。", categories: ["metro-advertising", "station-retail", "tod-development"] },
+  { key: "finance", title: "经营主体与业绩披露", question: "运营与上市主体公开了哪些业绩、票价与财务指标？", summary: "上市主体与运营集团披露财报业绩、票务与非票务业务收入、票价调整及融资信息。", boundary: "合同额、营业收入、回款与净利润属于不同口径；票价调整的预期影响为主体测算值，保持分列。", categories: ["industry"], patterns: [FINANCE_PERF_RE] },
   { key: "governance", title: "政策标准与行业治理", question: "年度政策、标准与治理要求涉及哪些领域？", summary: "公开文件与治理事件覆盖行业政策、技术标准、公共安全和运营规范。", boundary: "单一主体或单一城市的治理动作不直接代表全国制度普及。", categories: ["policy-standard"] },
   { key: "industry", title: "行业合作与公共动态", question: "还有哪些行业主体协作与公共事件值得记录？", summary: "未能归入单一板块的行业合作、主体动态与公共信息保留为综合观察。", boundary: sharedBoundary },
 ];
@@ -47,9 +49,9 @@ const OVERVIEW_TOPICS: TopicDefinition[] = [
 const BUSINESS_TOPICS: TopicDefinition[] = [
   { key: "governance", title: "公共空间与广告治理", question: "广告内容、密度与公共空间边界如何被处理？", summary: "公开事件涉及广告审核、密度整改、下刊、内容规范与环境要求，呈现经营与公共空间的边界。", boundary: "单一城市的整改或规范不能直接外推为全国统一制度。", patterns: [/整改|广告密度|广告美学|广告审核|下刊|合规|公共空间|公益广告|环境足迹|规范|标准|政策|regulation|compliance/i] },
   { key: "measurement", title: "受众数据与效果衡量", question: "媒体经营如何描述受众、触达与效果？", summary: "公开案例涉及人流数据、受众测量、广告曝光、销售关联与活动分析，数据口径随项目原文保留。", boundary: "企业或平台自述指标不等于独立审计结果，曝光、互动与销售转化保持区分。", patterns: [/受众|人流数据|客流数据|归因|效果衡量|销售数据|测量|监测|来场|analytics|measurement|attribution|audience|sales data/i] },
-  { key: "rights", title: "经营权与合作机制", question: "经营权、代理与合作项目经历了哪些公开节点？", summary: "公开事件覆盖经营权采购、合作代理、候选中标、合同续签与独家经营等安排。", boundary: "招商、候选、中标、签约和履约分别记录，不将公告数量解释为成交率。", patterns: [/经营权|特许经营|合作代理|代理项目|独家经营|续签|合同|中标|成交|选定|授予|concession|contract|awarded|renew/i] },
-  { key: "digital", title: "数字媒体与程序化交易", question: "数字屏、联播与程序化产品如何进入实际项目？", summary: "公开案例覆盖数字屏网络、DOOH 产品、程序化购买与实时优化，保留具体产品和交易主体。", boundary: "产品上线或技术可用不等于实际渗透率，也不直接证明收入提升。", patterns: [/数字屏|电子屏|数字广告|数字媒体|LED|LCD|大屏|DOOH|程序化|DV360|VIOOH|实时优化|数字联播|digital screen|programmatic|digital out.of.home/i] },
-  { key: "scene", title: "场景媒体与内容联动", question: "车站、列车与内容 IP 如何组合成媒体产品？", summary: "公开案例把主题车站、列车、站台门、车厢与品牌内容或文化活动组合在同一项目中。", boundary: "展示型案例不代表日常库存结构，也不直接证明品牌偏好或传播效果。", patterns: [/主题站|主题列车|专列|彩绘|车身|车厢|包站|站台门|联名|集章|展览|品牌活动|takeover|wrap|museum train|station domination/i] },
+  { key: "rights", title: "经营权与合作机制", question: "经营权、代理与合作事项经历了哪些公开节点？", summary: "公开事件覆盖经营权出让、合作代理、成交签约、合同续签与独家经营等安排。", boundary: "招商、成交、签约和履约分别记录，不将单宗成交解释为普遍成交率。", patterns: [/经营权|特许经营|合作代理|代理项目|独家经营|续签|合同|中标|成交|选定|授予|concession|contract|awarded|renew/i] },
+  { key: "digital", title: "数字媒体与程序化交易", question: "数字媒体、联播与程序化产品如何进入实际经营？", summary: "公开案例覆盖数字媒体网络、DOOH 产品、程序化购买与实时优化，保留具体产品和交易主体。", boundary: "产品上线或技术可用不等于实际渗透率，也不直接证明收入提升。", patterns: [/数字屏|电子屏|数字广告|数字媒体|LED|LCD|大屏|DOOH|程序化|DV360|VIOOH|实时优化|数字联播|digital screen|programmatic|digital out.of.home/i] },
+  { key: "scene", title: "场景媒体与内容联动", question: "车站、列车与内容 IP 如何组合成媒体产品？", summary: "公开案例把主题车站、列车、站台门、车厢与品牌内容或文化活动组合在同一事件中。", boundary: "展示型案例不代表日常库存结构，也不直接证明品牌偏好或传播效果。", patterns: [/主题站|主题列车|专列|彩绘|车身|车厢|包站|站台门|联名|集章|展览|品牌活动|takeover|wrap|museum train|station domination/i] },
   { key: "media", title: "媒体产品与服务创新", question: "媒体主体还推出了哪些产品与服务？", summary: "其他公开案例涉及媒体产品、客户服务、创意执行与投放形态，按具体项目事实保留。", boundary: sharedBoundary },
 ];
 
@@ -57,8 +59,8 @@ const COMMERCIAL_TOPICS: TopicDefinition[] = [
   { key: "culture", title: "文创 IP 与场景消费", question: "文创、联名与快闪内容如何进入车站？", summary: "公开案例涉及文创商品、IP 联名、主题快闪、市集与展览，呈现车站空间的内容化使用。", boundary: "活动案例不代表长期业态结构，也不直接证明销售转化或复购。", patterns: [/文创|(?<![A-Za-z])IP(?![A-Za-z])|联名|快闪|市集|展览|巡展|主题商品|纪念商品|pop[- ]?up|exhibition|merch/i] },
   { key: "service", title: "便民服务与出行+", question: "车站在交通之外增加了哪些高频服务？", summary: "公开事件覆盖行李寄存、临时进站、充电、自助设备与其他便民服务。", boundary: "服务上线不等于使用规模，单一站点服务不代表全网覆盖。", patterns: [/便民|临时进站|行李寄存|寄存柜|充电|共享|自助设备|自动售卖|locker|vending|service/i] },
   { key: "digital", title: "会员连接与数字商业", question: "线上入口、会员与站内消费如何连接？", summary: "公开案例涉及会员、小程序、积分、优惠券与线上核销等数字连接方式。", boundary: "线上功能披露不等于实际使用率、核销率或复购率。", patterns: [/会员|小程序|积分|核销|优惠券|本地生活|LINE|membership|loyalty|(?<![A-Za-z])app(?![A-Za-z])/i] },
-  { key: "leasing", title: "商业招商与空间运营", question: "商铺与商业空间经历了哪些招商和运营节点？", summary: "公开事件涉及商铺招租、品牌签约、空间改造与经营调整，各阶段按原始公告区分；未披露业态时不作推测。", boundary: "招租、签约和开业不相互替代，公告结构不能解释为出租率或坪效。", patterns: [/招租|招商|租赁|出租|品牌入驻|空间改造|经营调整|leasing|concession|tenant/i] },
-  { key: "retail", title: "站内零售与商业网络", question: "站内零售、餐饮与地下商业形成了哪些实际项目？", summary: "公开项目涉及站内商铺、餐饮零售、地下街与车站商业网络，呈现具体品牌和空间组合。", boundary: "门店或品牌数量只在原项目口径内使用，不外推为行业商业规模。", patterns: [/商铺|便利店|餐饮|咖啡|零售|地下街|地下商场|车站商业|站内商业|花店|无人店|饮品店|门店|奶茶|retail|shop|store|駅ナカ|エキナカ/i] },
+  { key: "leasing", title: "商业招商与空间运营", question: "商铺与商业空间经历了哪些招商和运营节点？", summary: "公开事件涉及商铺招租、品牌签约入驻、空间改造与经营调整，各阶段按原始公告区分；未披露业态时不作推测。", boundary: "招租、签约和开业不相互替代，公告结构不能解释为出租率或坪效。", patterns: [/招租|招商|租赁|出租|品牌入驻|空间改造|经营调整|leasing|concession|tenant/i] },
+  { key: "retail", title: "站内零售与商业网络", question: "站内零售、餐饮与地下商业出现了哪些实际落地事件？", summary: "公开事件涉及站内商铺、餐饮零售、地下街与车站商业网络，呈现具体品牌和空间组合。", boundary: "门店或品牌数量只在原事件口径内使用，不外推为行业商业规模。", patterns: [/商铺|便利店|餐饮|咖啡|零售|地下街|地下商场|车站商业|站内商业|花店|无人店|饮品店|门店|奶茶|retail|shop|store|駅ナカ|エキナカ/i] },
 ];
 
 function topicsFor(slug: AnnualSlug): TopicDefinition[] {
@@ -109,34 +111,22 @@ const ENTITY_CITY: Record<string, string> = {
   mtr: "香港", tokyometro: "东京", toei: "东京",
 };
 
-const CITY_PATTERNS: Array<[string, RegExp]> = [
-  ["哈尔滨", /哈尔滨|Harbin/i], ["石家庄", /石家庄|Shijiazhuang/i], ["乌鲁木齐", /乌鲁木齐|Urumqi/i],
-  ["纽卡斯尔", /纽卡斯尔|Newcastle|Tyne and Wear/i], ["墨尔本", /墨尔本|Melbourne/i],
-  ["新加坡", /新加坡|Singapore|SMRT/i], ["卢森堡", /卢森堡|Luxembourg|CFL/i],
-  ["名古屋", /名古屋|Nagoya|Meitetsu/i], ["巴黎", /巴黎|Paris|RATP|MEDIATRANSPORTS/i],
-  ["高雄", /高雄|Kaohsiung|KRTC/i], ["台北", /台北|Taipei/i], ["香港", /香港|港铁|Hong Kong/i],
-  ["东京", /东京|東京|Tokyo/i], ["大阪", /大阪|Osaka/i], ["登户", /登户|Noborito/i],
-  ["北京", /北京|Beijing/i], ["上海", /上海|Shanghai/i], ["广州", /广州|Guangzhou/i],
-  ["深圳", /深圳|Shenzhen/i], ["成都", /成都|Chengdu/i], ["武汉", /武汉|Wuhan/i],
-  ["杭州", /杭州|Hangzhou/i], ["南京", /南京|Nanjing/i], ["重庆", /重庆|Chongqing/i],
-  ["西安", /西安|Xi'an/i], ["苏州", /苏州|Suzhou/i], ["郑州", /郑州|Zhengzhou/i],
-  ["长沙", /长沙|Changsha/i], ["青岛", /青岛|Qingdao/i], ["天津", /天津|Tianjin/i],
-  ["沈阳", /沈阳|Shenyang/i], ["宁波", /宁波|Ningbo/i], ["合肥", /合肥|Hefei/i],
-  ["无锡", /无锡|Wuxi/i], ["佛山", /佛山|Foshan/i], ["东莞", /东莞|Dongguan/i],
-  ["厦门", /厦门|Xiamen/i], ["福州", /福州|Fuzhou/i], ["兰州", /兰州|Lanzhou/i],
-  ["南昌", /南昌|Nanchang/i], ["洛阳", /洛阳|Luoyang/i], ["徐州", /徐州|Xuzhou/i],
-  ["南通", /南通|Nantong/i], ["大连", /大连|Dalian/i], ["贵阳", /贵阳|Guiyang/i],
-];
+const CITY_PATTERNS: Array<[string, RegExp]> = EVENT_CITY_LABEL_PATTERNS.map(
+  ([label, source]) => [label, new RegExp(source, "i")],
+);
 
-function itemCities(item: AnnualItemCard): { cities: string[]; evidence: AnnualProjectEvent["cityEvidence"] } {
+export function itemCities(item: AnnualItemCard): { cities: string[]; evidence: AnnualProjectEvent["cityEvidence"] } {
   const mainlandMtr = item.entityIds.some((id) => id === "mtr-bj" || id === "mtr-hz" || id === "mtrsz");
   const fromEntities = [...new Set(item.entityIds.flatMap((id) => {
-    if (id === "mtr" && mainlandMtr) return [];
+    if (id === "mtr" && (mainlandMtr || item.eventRegion === "mainland")) return [];
     return ENTITY_CITY[id] ? [ENTITY_CITY[id]] : [];
   }))];
   if (fromEntities.length) return { cities: fromEntities, evidence: "entity" };
   const fromTitle = CITY_PATTERNS.filter(([, pattern]) => pattern.test(item.title)).map(([city]) => city);
   if (fromTitle.length) return { cities: [...new Set(fromTitle)], evidence: fromTitle.length > 1 ? "multiple" : "title" };
+  if (/港铁|港鐵|香港铁路/.test(item.title) && item.eventRegion !== "mainland") {
+    return { cities: ["香港"], evidence: "entity" };
+  }
   const fromSource = CITY_PATTERNS.filter(([, pattern]) => pattern.test(item.sourceName)).map(([city]) => city);
   if (fromSource.length) return { cities: [...new Set(fromSource)], evidence: fromSource.length > 1 ? "multiple" : "source" };
   return { cities: [], evidence: "unknown" };
@@ -154,7 +144,13 @@ function topicFor(slug: AnnualSlug, title: string, items: AnnualItemCard[]): Top
   const definitions = topicsFor(slug);
   const primary = representative(items);
   if (slug === "overview") {
-    const categoryMatch = definitions.find((definition) => definition.categories?.includes(primary.category ?? ""));
+    const financeDef = definitions.find((definition) => definition.key === "finance")!;
+    const perfTitle = `${title}\n${primary.title}`;
+    const nonPerfNoise = /活动|落幕|汉服|免费乘车|演出|市集|游园|比选|招标|采购|中标候选|候选人|流标|废标|澄清|更正公告|招聘公告/.test(perfTitle) && !/财报|年报|经审核业绩|营业收入|净利润/.test(perfTitle);
+    if (!nonPerfNoise && FINANCE_PERF_RE.test(title)) {
+      return financeDef;
+    }
+    const categoryMatch = definitions.find((definition) => definition.key !== "finance" && definition.categories?.includes(primary.category ?? ""));
     if (categoryMatch) return categoryMatch;
   }
   const text = [title, ...items.flatMap((item) => [item.title, item.summary ?? "", ...item.tags])].join("\n");
@@ -173,7 +169,8 @@ function topicFor(slug: AnnualSlug, title: string, items: AnnualItemCard[]): Top
     const titleTopic = definitions.find((definition) => definition.patterns?.some((pattern) => pattern.test(titleText)));
     if (titleTopic) return titleTopic;
   }
-  return definitions.find((definition) => definition.patterns?.some((pattern) => pattern.test(text))) ?? definitions.at(-1)!;
+  const fallbackPatterns = definitions.filter((definition) => !(slug === "overview" && definition.key === "finance"));
+  return fallbackPatterns.find((definition) => definition.patterns?.some((pattern) => pattern.test(text))) ?? definitions.at(-1)!;
 }
 
 function timelineFor(items: AnnualItemCard[]): AnnualProjectTimelineEntry[] {
@@ -241,6 +238,7 @@ function eventFromItems(args: {
     cityAll: cities,
     cityEvidence,
     macroRegion: rep.macroRegion,
+    ...(rep.eventRegion ? { eventRegion: rep.eventRegion } : {}),
     firstReportedAt: dates[0]!,
     lastReportedAt: dates.at(-1)!,
     reportedStages: timeline.map((entry) => entry.stage),

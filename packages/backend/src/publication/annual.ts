@@ -4,28 +4,34 @@
 // Strict Beijing calendar-year windows start at ANNUAL_START_YEAR (2026) and scale automatically to 2027+.
 // Follows the V9 / Guangzhou methodology with objective third-party positioning and no city ranking.
 import {
+  ANNUAL_AD_DELIVERY_KEEP_RE_SOURCE,
+  ANNUAL_AI_MIN_ARTICLES,
   ANNUAL_BUSINESS_TITLE_RE_SOURCE,
+  ANNUAL_COMMERCIAL_TENDER_KEEP_RE_SOURCE,
   ANNUAL_DEFAULT_REGION,
+  ANNUAL_EQUIPMENT_PROCUREMENT_RE_SOURCE,
+  ANNUAL_PROCUREMENT_FAIL_RE_SOURCE,
+  ANNUAL_PROCUREMENT_NOTICE_RE_SOURCE,
   ANNUAL_SLUGS,
   ANNUAL_TOD_PROJECT_RE_SOURCE,
+  ANNUAL_THIRD_PARTY_STATEMENT,
+  ANNUAL_SAMPLE_COVERAGE_NOTE,
+  annualItemBelongsToTrack,
+  isRoutineAnnualProcurement,
   ANNUAL_PROJECT_STAGE_LABELS,
   ANNUAL_START_YEAR,
   ANNUAL_TRACKS,
   annualAsOfDate,
   annualRegionFilterLabel,
   annualWindow,
-  classifyMacroRegion,
-  HK_SOURCE_ID_REGEX_SQL,
   isAnnualFinalized,
   isAnnualOpened,
   isAnnualRegionFilter,
   isAnnualSlug,
   isAnnualYear,
-  JP_APAC_SOURCE_ID_REGEX_SQL,
   MACRO_REGION_LIST,
   MACRO_REGION_META,
   MACRO_REGIONS,
-  TW_MO_SOURCE_ID_REGEX_SQL,
   type AnnualArchiveYear,
   type AnnualBenchmark,
   type AnnualCardSummary,
@@ -49,17 +55,30 @@ import {
   type AnnualYearGroup,
   type MacroRegionKey,
 } from "@aihot/contracts/annual";
-import { OVERSEAS_CITIES, OVERSEAS_SOURCE_ID_REGEX_SQL } from "@aihot/contracts/regions";
+import {
+  classifyAnnualEventRegion,
+  eventRegionKeysForFilter,
+  eventRegionToMacroRegion,
+  EVENT_REGION_DECISION_STEPS,
+  type EventRegionCondition,
+  type EventRegionKey,
+} from "@aihot/contracts/event-region";
 import { CATEGORY_LABELS, displayTag, type CategoryKey } from "@aihot/contracts/taxonomy";
 import { beijingParts } from "@aihot/contracts/time";
 import { sql } from "../db.ts";
 import { cached, cachedByKey } from "../lib/cache.ts";
 import { matchesCacheScope, registerLocalCacheInvalidator } from "../lib/cache-notify.ts";
 import { publicSourceName } from "./rules.ts";
+import { promptVersion } from "../editorial/prompts.ts";
+import { applyTerminologyFixes } from "../editorial/terminology.ts";
 import { browsedCondition } from "./scope.ts";
 import { buildAnnualIndustry, type AnnualStoryInput } from "./annual-industry.ts";
 import { proxiedImage, proxiedImageSet } from "../media/imgproxy.ts";
 import { isNonArticleImage } from "../lib/image-url.ts";
+
+export const ANNUAL_NARRATIVE_PROMPT_VERSION = promptVersion("annual-observation");
+
+export { ANNUAL_THIRD_PARTY_STATEMENT, ANNUAL_THIRD_PARTY_SHORT, ANNUAL_SAMPLE_COVERAGE_NOTE } from "@aihot/contracts/annual";
 
 const NOISE_TAGS = new Set(["其他", "综合", "未分类", "行业动态", "其它", "other"]);
 
@@ -75,16 +94,30 @@ function cleanDisplayTag(raw: string | null | undefined): string | null {
 }
 
 function macroRegionSql() {
+  const er = eventRegionCaseSql();
   return sql`CASE
-    WHEN p.source_id ~ ${HK_SOURCE_ID_REGEX_SQL}::text THEN 'hk'
-    WHEN p.source_id ~ ${TW_MO_SOURCE_ID_REGEX_SQL}::text THEN 'tw_mo'
-    WHEN p.source_id ~ ${JP_APAC_SOURCE_ID_REGEX_SQL}::text THEN 'jp_apac'
-    WHEN p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text THEN 'eu_na'
-    ELSE 'mainland'
+    WHEN (${er}) = 'mainland' THEN 'mainland'
+    WHEN (${er}) = 'hk' THEN 'hk'
+    WHEN (${er}) = 'tw_mo' THEN 'tw_mo'
+    WHEN (${er}) = 'jp_apac' THEN 'jp_apac'
+    ELSE 'eu_na'
   END`;
 }
 
+/** SQL twin of isRoutineAnnualProcurement(title) for article-level queries (archive search). */
+function routineProcurementExcludedSql() {
+  const title = sql`coalesce(p.title, '')`;
+  return sql`(${title} !~ ${ANNUAL_PROCUREMENT_FAIL_RE_SOURCE}::text
+    AND (${title} !~ ${ANNUAL_EQUIPMENT_PROCUREMENT_RE_SOURCE}::text OR ${title} ~* ${ANNUAL_AD_DELIVERY_KEEP_RE_SOURCE}::text)
+    AND (${title} !~ ${ANNUAL_PROCUREMENT_NOTICE_RE_SOURCE}::text OR ${title} ~* ${ANNUAL_COMMERCIAL_TENDER_KEEP_RE_SOURCE}::text))`;
+}
+
 function trackCondition(slug: AnnualSlug) {
+  const base = trackBaseCondition(slug);
+  return sql`(${routineProcurementExcludedSql()} AND ${base})`;
+}
+
+function trackBaseCondition(slug: AnnualSlug) {
   if (slug === "overview") return sql`TRUE`;
   if (slug === "business") {
     return sql`(
@@ -106,38 +139,27 @@ function trackCondition(slug: AnnualSlug) {
   )`;
 }
 
-const EUROPE_SOURCE_IDS = [...new Set(OVERSEAS_CITIES.filter((city) => city.continent === "eu").flatMap((city) => city.sourceIds))];
-const AMERICAS_SOURCE_IDS = [...new Set(OVERSEAS_CITIES.filter((city) => city.continent === "na").flatMap((city) => city.sourceIds))];
-const EUROPE_SOURCE_ID_SET = new Set(EUROPE_SOURCE_IDS);
-const AMERICAS_SOURCE_ID_SET = new Set(AMERICAS_SOURCE_IDS);
-const EUROPE_SOURCE_PREFIX_SQL = "^(?:(?:rss|web|json|search|x)-(?:uk|gb|fr|de|es|it|nl|be|ch|at|se|no|dk|fi|ie|pt|lu|pl|cz|gr|ro|bg|hu|eu)-)";
-const AMERICAS_SOURCE_PREFIX_SQL = "^(?:(?:rss|web|json|search|x)-(?:us|ca|mx|br|ar|cl|pe|co|uy|cr)-)";
+function joinAnd(parts: ReturnType<typeof sql>[]): ReturnType<typeof sql> {
+  return parts.reduce((acc, cur) => sql`(${acc} AND ${cur})`);
+}
 
-const BUSINESS_TITLE_RE = new RegExp(ANNUAL_BUSINESS_TITLE_RE_SOURCE, "i");
-const TOD_PROJECT_RE = new RegExp(ANNUAL_TOD_PROJECT_RE_SOURCE, "i");
-const OVERSEAS_RE = new RegExp(OVERSEAS_SOURCE_ID_REGEX_SQL);
-const HK_RE = new RegExp(HK_SOURCE_ID_REGEX_SQL);
-const TW_MO_RE = new RegExp(TW_MO_SOURCE_ID_REGEX_SQL);
-const JP_APAC_RE = new RegExp(JP_APAC_SOURCE_ID_REGEX_SQL);
-const EUROPE_PREFIX_RE = new RegExp(EUROPE_SOURCE_PREFIX_SQL);
-const AMERICAS_PREFIX_RE = new RegExp(AMERICAS_SOURCE_PREFIX_SQL);
+function stepConditionSql(cond: EventRegionCondition): ReturnType<typeof sql> {
+  const col = cond.field === "title"
+    ? sql`(coalesce(p.title, '') || E'\n' || coalesce(p.original_title, ''))`
+    : cond.field === "tags"
+      ? sql`coalesce(array_to_string(p.tags, ','), '')`
+      : sql`coalesce(p.source_id, '')`;
+  return cond.negate ? sql`${col} !~* ${cond.pattern}::text` : sql`${col} ~* ${cond.pattern}::text`;
+}
 
-type OverseasContinent = "apac" | "eu" | "na";
-
-const CONTINENT_CITY_MATCHERS: Record<OverseasContinent, Array<{ tags: Set<string>; pattern: RegExp | null }>> = {
-  apac: OVERSEAS_CITIES.filter((city) => city.continent === "apac").map((city) => ({
-    tags: new Set(city.tags ?? []),
-    pattern: city.titlePattern ? new RegExp(city.titlePattern, "i") : null,
-  })),
-  eu: OVERSEAS_CITIES.filter((city) => city.continent === "eu").map((city) => ({
-    tags: new Set(city.tags ?? []),
-    pattern: city.titlePattern ? new RegExp(city.titlePattern, "i") : null,
-  })),
-  na: OVERSEAS_CITIES.filter((city) => city.continent === "na").map((city) => ({
-    tags: new Set(city.tags ?? []),
-    pattern: city.titlePattern ? new RegExp(city.titlePattern, "i") : null,
-  })),
-};
+/** SQL twin of classifyAnnualEventRegion, built from the exact same EVENT_REGION_DECISION_STEPS table. */
+function eventRegionCaseSql(): ReturnType<typeof sql> {
+  const body = EVENT_REGION_DECISION_STEPS.reduce((acc, step) => {
+    const cond = step.all.length ? joinAnd(step.all.map(stepConditionSql)) : sql`TRUE`;
+    return sql`${acc} WHEN ${cond} THEN ${step.then}`;
+  }, sql`CASE`);
+  return sql`(${body} ELSE 'global' END)`;
+}
 
 export interface AnnualFilterCandidate {
   source_id: string;
@@ -146,66 +168,22 @@ export interface AnnualFilterCandidate {
   tags: string[] | null;
 }
 
-function isDedicatedContinentSource(sourceId: string, continent: OverseasContinent): boolean {
-  if (continent === "apac") return JP_APAC_RE.test(sourceId);
-  if (continent === "eu") return EUROPE_SOURCE_ID_SET.has(sourceId) || EUROPE_PREFIX_RE.test(sourceId);
-  return AMERICAS_SOURCE_ID_SET.has(sourceId) || AMERICAS_PREFIX_RE.test(sourceId);
-}
-
-function matchesCityContent(row: AnnualFilterCandidate, continent: OverseasContinent): boolean {
-  const tags = row.tags ?? [];
-  const orig = row.original_title ?? "";
-  for (const matcher of CONTINENT_CITY_MATCHERS[continent]) {
-    if (matcher.tags.size > 0 && tags.some((tag) => matcher.tags.has(tag))) return true;
-    if (matcher.pattern && (matcher.pattern.test(row.title) || matcher.pattern.test(orig))) return true;
-  }
-  return false;
-}
-
-function matchesExclusiveCityContinent(row: AnnualFilterCandidate, continent: OverseasContinent): boolean {
-  if (!OVERSEAS_RE.test(row.source_id)) return false;
-  if (isDedicatedContinentSource(row.source_id, "apac")
-    || isDedicatedContinentSource(row.source_id, "eu")
-    || isDedicatedContinentSource(row.source_id, "na")) return false;
-  const others: OverseasContinent[] = (["apac", "eu", "na"] as const).filter((key) => key !== continent);
-  return matchesCityContent(row, continent)
-    && !matchesCityContent(row, others[0]!)
-    && !matchesCityContent(row, others[1]!);
-}
-
-function matchesContinentSource(row: AnnualFilterCandidate, continent: OverseasContinent): boolean {
-  return isDedicatedContinentSource(row.source_id, continent) || matchesExclusiveCityContinent(row, continent);
-}
-
 export function matchesAnnualRegionFilter(row: AnnualFilterCandidate, filter: AnnualRegionFilter): boolean {
-  if (filter === "all") return true;
-  const sid = row.source_id;
-  const isOverseas = OVERSEAS_RE.test(sid);
-  if (filter === "cn") return !isOverseas;
-  if (filter === "overseas") return isOverseas;
-  const isHk = HK_RE.test(sid);
-  const isTwMo = TW_MO_RE.test(sid);
-  if (filter === "hk") return isHk;
-  if (filter === "tw_mo") return isTwMo;
-  if (filter === "hk_tw_mo") return isHk || isTwMo;
-  if (filter === "jp_apac") return matchesContinentSource(row, "apac");
-  if (filter === "europe") return isOverseas && matchesContinentSource(row, "eu");
-  if (filter === "americas") return isOverseas && matchesContinentSource(row, "na");
-  if (filter === "other") {
-    return isOverseas
-      && !isHk
-      && !isTwMo
-      && !matchesContinentSource(row, "apac")
-      && !matchesContinentSource(row, "eu")
-      && !matchesContinentSource(row, "na");
-  }
-  if (filter === "eu_na") return isOverseas && !JP_APAC_RE.test(sid);
-  return !isOverseas && !isHk && !isTwMo;
+  const allowed = eventRegionKeysForFilter(filter);
+  if (!allowed) return true;
+  const key = classifyAnnualEventRegion({
+    sourceId: row.source_id,
+    title: row.title,
+    originalTitle: row.original_title,
+    tags: row.tags,
+  });
+  return allowed.includes(key);
 }
 
 interface CorpusRow extends RawItemRow {
   tags: string[];
   macroRegion: MacroRegionKey;
+  eventRegion: EventRegionKey;
   isOverseas: boolean;
   beijingMonth: number;
   beijingQuarter: number;
@@ -216,6 +194,7 @@ interface CorpusRow extends RawItemRow {
 }
 
 function matchesTrack(row: CorpusRow, slug: AnnualSlug): boolean {
+  if (isRoutineAnnualProcurement(row.title)) return false;
   if (slug === "overview") return true;
   return slug === "business" ? row.inBusiness : row.inCommercial;
 }
@@ -228,72 +207,10 @@ function compareSampleOrder(a: CorpusRow, b: CorpusRow): number {
   return b.publishedMs - a.publishedMs;
 }
 
-function cityContentCondition(continent: "apac" | "eu" | "na") {
-  const parts: ReturnType<typeof sql>[] = [];
-  for (const city of OVERSEAS_CITIES.filter((entry) => entry.continent === continent)) {
-    const cross: ReturnType<typeof sql>[] = [];
-    if (city.tags?.length) cross.push(sql`p.tags && ${[...city.tags]}::text[]`);
-    if (city.titlePattern) {
-      cross.push(sql`p.title ~* ${city.titlePattern}::text`);
-      cross.push(sql`coalesce(p.original_title, '') ~* ${city.titlePattern}::text`);
-    }
-    if (cross.length) parts.push(sql`(${cross.reduce((acc, cur) => sql`${acc} OR ${cur}`)})`);
-  }
-  if (!parts.length) return sql`FALSE`;
-  return sql`(${parts.reduce((acc, cur) => sql`${acc} OR ${cur}`)})`;
-}
-
-function dedicatedSourceCondition(continent: "apac" | "eu" | "na") {
-  if (continent === "apac") return sql`(p.source_id ~ ${JP_APAC_SOURCE_ID_REGEX_SQL}::text)`;
-  if (continent === "eu") return sql`(p.source_id = ANY(${EUROPE_SOURCE_IDS}::text[]) OR p.source_id ~ ${EUROPE_SOURCE_PREFIX_SQL}::text)`;
-  return sql`(p.source_id = ANY(${AMERICAS_SOURCE_IDS}::text[]) OR p.source_id ~ ${AMERICAS_SOURCE_PREFIX_SQL}::text)`;
-}
-
-function exclusiveCityContent(continent: "apac" | "eu" | "na") {
-  const others = (["apac", "eu", "na"] as const).filter((key) => key !== continent);
-  return sql`((p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text)
-    AND NOT ${dedicatedSourceCondition("apac")}
-    AND NOT ${dedicatedSourceCondition("eu")}
-    AND NOT ${dedicatedSourceCondition("na")}
-    AND ${cityContentCondition(continent)}
-    AND NOT ${cityContentCondition(others[0])}
-    AND NOT ${cityContentCondition(others[1])})`;
-}
-
-function apacSourceCondition() {
-  return sql`(${dedicatedSourceCondition("apac")} OR ${exclusiveCityContent("apac")})`;
-}
-
-function europeSourceCondition() {
-  return sql`(${dedicatedSourceCondition("eu")} OR ${exclusiveCityContent("eu")})`;
-}
-
-function americasSourceCondition() {
-  return sql`(${dedicatedSourceCondition("na")} OR ${exclusiveCityContent("na")})`;
-}
-
 function regionFilterCondition(filter: AnnualRegionFilter) {
-  if (filter === "all") return sql`TRUE`;
-  if (filter === "cn") return sql`NOT (p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text)`;
-  if (filter === "overseas") return sql`(p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text)`;
-  if (filter === "hk") return sql`(p.source_id ~ ${HK_SOURCE_ID_REGEX_SQL}::text)`;
-  if (filter === "tw_mo") return sql`(p.source_id ~ ${TW_MO_SOURCE_ID_REGEX_SQL}::text)`;
-  if (filter === "hk_tw_mo") return sql`((p.source_id ~ ${HK_SOURCE_ID_REGEX_SQL}::text) OR (p.source_id ~ ${TW_MO_SOURCE_ID_REGEX_SQL}::text))`;
-  if (filter === "jp_apac") return sql`${apacSourceCondition()}`;
-  if (filter === "europe") return sql`((p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text) AND ${europeSourceCondition()})`;
-  if (filter === "americas") return sql`((p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text) AND ${americasSourceCondition()})`;
-  if (filter === "other") {
-    return sql`((p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text)
-      AND NOT (p.source_id ~ ${HK_SOURCE_ID_REGEX_SQL}::text)
-      AND NOT (p.source_id ~ ${TW_MO_SOURCE_ID_REGEX_SQL}::text)
-      AND NOT ${apacSourceCondition()}
-      AND NOT ${europeSourceCondition()}
-      AND NOT ${americasSourceCondition()})`;
-  }
-  if (filter === "eu_na") {
-    return sql`((p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text) AND NOT (p.source_id ~ ${JP_APAC_SOURCE_ID_REGEX_SQL}::text))`;
-  }
-  return sql`(NOT (p.source_id ~ ${OVERSEAS_SOURCE_ID_REGEX_SQL}::text) AND NOT (p.source_id ~ ${HK_SOURCE_ID_REGEX_SQL}::text) AND NOT (p.source_id ~ ${TW_MO_SOURCE_ID_REGEX_SQL}::text))`;
+  const allowed = eventRegionKeysForFilter(filter);
+  if (!allowed) return sql`TRUE`;
+  return sql`(${eventRegionCaseSql()}) = ANY(${allowed}::text[])`;
 }
 
 function scopedCondition(slug: AnnualSlug, region: AnnualRegionFilter) {
@@ -368,6 +285,13 @@ function annualImageForRow(r: RawItemRow): AnnualItemCard["image"] {
   };
 }
 
+function classifyAnnualEventRegionFilterKeySafe(r: RawItemRow) {
+  const key = classifyAnnualEventRegion({
+    sourceId: r.source_id, title: r.title, originalTitle: r.original_title, tags: r.tags,
+  });
+  return key === "hk" || key === "tw_mo" ? "hk_tw_mo" : key;
+}
+
 function rowToItemCard(r: RawItemRow): AnnualItemCard {
   const tags = (r.tags ?? [])
     .map((t) => cleanDisplayTag(t))
@@ -376,10 +300,10 @@ function rowToItemCard(r: RawItemRow): AnnualItemCard {
   const image = annualImageForRow(r);
   return {
     id: r.id,
-    title: r.title,
+    title: applyTerminologyFixes(r.title),
     originalTitle: r.original_title,
-    summary: r.summary,
-    reason: r.selected ? r.reason : null,
+    summary: r.summary ? applyTerminologyFixes(r.summary) : null,
+    reason: r.selected && r.reason ? applyTerminologyFixes(r.reason) : null,
     sourceId: r.source_id,
     sourceName: publicSourceName(r.source_name),
     url: r.url,
@@ -390,9 +314,10 @@ function rowToItemCard(r: RawItemRow): AnnualItemCard {
     selected: Boolean(r.selected),
     firstParty: Boolean(r.first_party),
     publishedAt: r.published_at instanceof Date ? r.published_at.toISOString() : String(r.published_at),
-    macroRegion: (r.macro_region && MACRO_REGIONS.includes(r.macro_region as MacroRegionKey)
-      ? r.macro_region
-      : classifyMacroRegion(r.source_id)) as MacroRegionKey,
+    macroRegion: eventRegionToMacroRegion(classifyAnnualEventRegion({
+      sourceId: r.source_id, title: r.title, originalTitle: r.original_title, tags: r.tags,
+    })),
+    eventRegion: classifyAnnualEventRegionFilterKeySafe(r),
     ...(image ? { image } : {}),
   };
 }
@@ -415,11 +340,11 @@ async function readSavedNarratives(year?: number): Promise<SavedNarrativeRow[]> 
     if (year !== undefined) {
       return await sql<SavedNarrativeRow[]>`
         SELECT year, slug, region, content, model, updated_at
-        FROM annual_observations WHERE year = ${year}`;
+        FROM annual_observations WHERE year = ${year} AND prompt_version = ${ANNUAL_NARRATIVE_PROMPT_VERSION}`;
     }
     return await sql<SavedNarrativeRow[]>`
       SELECT year, slug, region, content, model, updated_at
-      FROM annual_observations ORDER BY year DESC, slug, region`;
+      FROM annual_observations WHERE prompt_version = ${ANNUAL_NARRATIVE_PROMPT_VERSION} ORDER BY year DESC, slug, region`;
   } catch (err) {
     if (isMissingTableError(err)) return [];
     throw err;
@@ -615,107 +540,107 @@ function buildMethodologyFramework(slug: AnnualSlug): {
         pillars,
         capabilitiesTitle: "八项经营能力与年度对应案例",
         capabilities: [
-          { num: "01", tag: "资源治理", title: "资源与经营权边界", desc: "观察点位、资源包、经营期限、代理关系及公告状态如何在项目材料中表达。" },
+          { num: "01", tag: "资源治理", title: "资源与经营权边界", desc: "观察点位、资源包、经营期限、代理关系及公告状态如何在公开材料中表达。" },
           { num: "02", tag: "产品设计", title: "媒体产品与场景组合", desc: "观察数字屏、主题站、列车与其他点位如何组合为具体投放产品。" },
           { num: "03", tag: "价格交易", title: "报价与交易机制", desc: "区分刊例、采购限价、成交价格、代理额度和程序化交易等不同公开口径。" },
           { num: "04", tag: "销售客户", title: "客户与合作方式", desc: "记录品牌、代理、媒体主体与平台在公开案例中的合作角色。" },
           { num: "05", tag: "数据闭环", title: "受众与效果证据", desc: "区分曝光、客流、互动、到店与销售关联，保留指标归属和测量边界。" },
-          { num: "06", tag: "技术环节", title: "数字化与自动化环节", desc: "观察数字联播、程序化购买、受众测量与内容执行在真实项目中的应用。" },
-          { num: "07", tag: "组织协同", title: "合同与履约协同", desc: "通过招商、候选、签约、上线和验收材料还原项目协同节点。" },
+          { num: "06", tag: "技术环节", title: "数字化与自动化环节", desc: "观察数字联播、程序化购买、受众测量与内容执行在真实事件中的应用。" },
+          { num: "07", tag: "组织协同", title: "合同与履约协同", desc: "通过招商、候选、签约、上线和验收材料还原事件协同节点。" },
           { num: "08", tag: "公共价值", title: "公共空间与内容治理", desc: "记录广告密度、内容审核、乘客体验与环境要求等公开治理事件。" },
         ],
         dualPanels: {
           leftTitle: "经营前端：案例观察维度",
           leftItems: [
-            "资源与客群：项目材料如何描述点位、线路、站点、受众与资源状态。",
+            "资源与客群：公开材料如何描述点位、线路、站点、受众与资源状态。",
             "产品与方案：媒体形态、内容主题、投放周期和合作角色如何组合。",
             "交易与价格：公开采购、代理、刊例、成交和程序化机制分别采用什么口径。",
           ],
           rightTitle: "经营中后台：案例观察维度",
           rightItems: [
             "排期与合规：上线、下刊、内容审核和公共空间要求如何被披露。",
-            "监播与履约：项目材料是否记录实际投放、验收、效果反馈或合同执行。",
+            "监播与履约：公开材料是否记录实际投放、验收、效果反馈或合同执行。",
             "复盘与归因：曝光、互动、到店和销售指标分别来自谁、采用什么测量口径。",
           ],
           principleTitle: "方法框架与实际经营现状分开。",
-          principleBody: "八项能力与经营链是年度案例的分析坐标，不代表某一城市或企业的组织架构；事实等级仍回到每个项目的原始材料。",
+          principleBody: "八项能力与经营链是年度案例的分析坐标，不代表某一城市或企业的组织架构；事实等级仍回到每个事件的原始材料。",
         },
         flowTitle: "经营链观察坐标（6 个环节）",
         flowSteps: [
           { label: "资源台账", sub: "点位、期限与状态" },
           { label: "产品打包", sub: "形态、内容与组合" },
-          { label: "报价交易", sub: "刊例、采购与成交" },
+          { label: "报价交易", sub: "刊例、报价与成交" },
           { label: "排期上刊与履约", sub: "合同与执行节点", core: true },
           { label: "监播核验", sub: "投放、验收与反馈" },
           { label: "复盘与复投", sub: "指标与归因边界" },
         ],
       },
-      thirdPartyStatement: "本报告由 MetroHot 作为独立第三方行业信息聚合与观察平台自动生成，不代表任何城轨运营主体或监管机构立场。案例事实与经营分析分级呈现，不构成投资、采购或定价建议。",
+      thirdPartyStatement: ANNUAL_THIRD_PARTY_STATEMENT,
     };
   }
 
   if (slug === "commercial") {
     const pillars: AnnualPillar[] = [
-      { kicker: "01", title: "乘客需求", desc: "观察通勤、文旅、餐饮与便民服务等非交通需求如何进入项目。" },
+      { kicker: "01", title: "乘客需求", desc: "观察通勤、文旅、餐饮与便民服务等非交通需求如何进入车站商业。" },
       { kicker: "02", title: "车站场景", desc: "观察站内零售、便民服务、文创内容与地下商业如何使用车站空间。" },
-      { kicker: "03", title: "站点差异", desc: "按项目所在地、周边业态与具体空间条件理解商业组合，不作城市排名。" },
+      { kicker: "03", title: "站点差异", desc: "按事件所在地、周边业态与具体空间条件理解商业组合，不作城市排名。" },
       { kicker: "04", title: "数据边界", desc: "区分客流、进店、核销与复购，不把客流直接解释为商业转化。" },
     ];
     return {
       headline: "从站内消费、便民服务与空间运营拆解车站商业。",
-      pullQuote: "车站商业聚焦空间、业态、服务与执行阶段，各类项目事实按原始披露口径呈现。",
+      pullQuote: "车站商业聚焦空间、业态、服务与执行阶段，各类事件事实按原始披露口径呈现。",
       pillars,
       framework: {
         sectionTitle: "车站商业观察框架：“出行+消费”与空间经营",
-        sectionDesc: "按车站场景、商业业态与项目节点归纳全年案例，聚焦站内及附属空间经营。",
+        sectionDesc: "按车站场景、商业业态与事件节点归纳全年案例，聚焦站内及附属空间经营。",
         pillarsTitle: "车站商业的四个观察维度",
         pillars,
         capabilitiesTitle: "八项商业经营能力与年度对应案例",
         capabilities: [
-          { num: "01", tag: "车站场景", title: "新站与存量空间", desc: "区分新线开通、枢纽焕新与既有商业空间调整的不同项目背景。" },
+          { num: "01", tag: "车站场景", title: "新站与存量空间", desc: "区分新线开通、枢纽焕新与既有商业空间调整的不同事件背景。" },
           { num: "02", tag: "车站日常", title: "高频生活服务", desc: "观察餐饮、零售、导视与便民服务如何进入日常出行场景。" },
-          { num: "03", tag: "乘客需求", title: "多目的出行需求", desc: "记录通勤、文旅、娱乐与本地生活等需求在公开项目中的体现。" },
+          { num: "03", tag: "乘客需求", title: "多目的出行需求", desc: "记录通勤、文旅、娱乐与本地生活等需求在公开事件中的体现。" },
           { num: "04", tag: "出行+便民", title: "便民服务入口", desc: "覆盖临时进站、行李寄存、充电与自助设施等具体服务节点。" },
           { num: "05", tag: "出行+消费", title: "零售与文创联动", desc: "观察餐饮零售、主题快闪、IP 联名与地铁文创的组合方式。" },
           { num: "06", tag: "空间边界", title: "站内商业与开发边界", desc: "只观察站内及车站附属空间经营；TOD、上盖物业和土地综合开发不纳入本专题。" },
           { num: "07", tag: "铺位全周期", title: "招商、签约与开业", desc: "按公开材料分别记录铺位招租、品牌签约、开业与运营调整。" },
-          { num: "08", tag: "安全与边界", title: "商业密度与通行约束", desc: "保留消防、通行、空间改造与公共安全等项目边界。" },
+          { num: "08", tag: "安全与边界", title: "商业密度与通行约束", desc: "保留消防、通行、空间改造与公共安全等事件边界。" },
         ],
         dualPanels: {
           leftTitle: "供需两侧：案例观察维度",
           leftItems: [
-            "商业主体：业主、承租方、品牌与运营方在项目中分别承担什么角色。",
+            "商业主体：业主、承租方、品牌与运营方在事件中分别承担什么角色。",
             "乘客服务：餐饮零售、便民设施、文创内容与出行需求如何组合。",
-            "空间联动：站内导视、广告、快闪与线上入口如何出现在同一项目。",
+            "空间联动：站内导视、广告、快闪与线上入口如何出现在同一事件。",
           ],
-          rightTitle: "数据与项目：案例观察维度",
+          rightTitle: "数据与事件：案例观察维度",
           rightItems: [
-            "站点与项目范围：区分单站、线网、地下街和跨城项目，不混入上盖物业或片区开发。",
+            "站点与事件范围：区分单站、线网、地下街和跨城事件，不混入上盖物业或片区开发。",
             "经营指标边界：客流、租金、合同额、进店、核销与复购不相互替代。",
-            "项目执行节点：招租、签约、开业、运营调整与效果反馈分别记录。",
+            "事件执行节点：招租、签约、开业、运营调整与效果反馈分别记录。",
           ],
           principleTitle: "商业事实、方法框架与经营判断分开。",
-          principleBody: "本节只提供车站商业的分析坐标；具体项目是否改善体验或经营结果，仍以对应主体的公开材料与其统计口径为准。",
+          principleBody: "本节只提供车站商业的分析坐标；具体事件是否改善体验或经营结果，仍以对应主体的公开材料与其统计口径为准。",
         },
-        flowTitle: "车站商业项目观察链（6 个环节）",
+        flowTitle: "车站商业事件观察链（6 个环节）",
         flowSteps: [
           { label: "空间与主体", sub: "铺位、资产与角色" },
           { label: "站点与需求", sub: "位置、场景与人群" },
           { label: "业态与产品", sub: "零售、服务与内容" },
-          { label: "招商与开业", sub: "项目核心节点", core: true },
+          { label: "招商与开业", sub: "事件核心节点", core: true },
           { label: "运营与核销", sub: "实际执行与指标" },
           { label: "调整与反馈", sub: "空间与业态变化" },
         ],
       },
-      thirdPartyStatement: "本报告由 MetroHot 作为独立第三方行业信息聚合与观察平台自动生成，不代表任何城轨运营主体或商业物业方立场。案例事实与方法分析分级呈现，不构成招商承诺或投资建议。",
+      thirdPartyStatement: ANNUAL_THIRD_PARTY_STATEMENT,
     };
   }
 
   const pillars: AnnualPillar[] = [
     { kicker: "01", title: "线网与供给", desc: "追踪新线开通、枢纽改造与建设批复节奏，还原年度供给脉络。" },
     { kicker: "02", title: "客流与效率", desc: "聚焦客流变化、运力组织与安全治理，衡量行业真实运行底座。" },
-    { kicker: "03", title: "商业与变现", desc: "打通广告传媒、站内零售与 TOD 开发三条非票务经营曲线。" },
-    { kicker: "04", title: "跨区域对标", desc: "以统一口径对比内地、中国香港（港铁）、台湾与澳门及日/亚太、欧美。" },
+    { kicker: "03", title: "经营与拓展", desc: "对照广告媒体、车站商业与资源经营的经营动作（三条曲线分别按口径呈现）。" },
+    { kicker: "04", title: "跨区域对标", desc: "以统一口径对比中国内地、中国港澳台地区、日本及其他亚太地区、欧洲、美洲及其他国家和地区（跨区域全球动态单列于全部区域）。" },
   ];
   return {
     headline: "把建设、运营与多元经营放进同一观察坐标系。",
@@ -723,7 +648,7 @@ function buildMethodologyFramework(slug: AnnualSlug): {
     pillars,
     framework: {
       sectionTitle: "行业观察方法论：六维全景与跨区域坐标系",
-      sectionDesc: "以统一分类与跨区域对照坐标，还原全年城轨线网建设、客流运行与非票务经营演进。",
+      sectionDesc: "以统一分类与跨区域对照坐标，还原全年城轨线网建设、客流运行与非票务业务与资源经营事实。",
       pillarsTitle: "年度观察四大维度",
       pillars,
       capabilitiesTitle: "全行业观察 6 项核心议题",
@@ -732,7 +657,7 @@ function buildMethodologyFramework(slug: AnnualSlug): {
         { num: "02", tag: "运营安全", title: "安全韧性与服务品质", desc: "记录运行效率、应急治理、无障碍改造与乘客出行体验改善举措。" },
         { num: "03", tag: "客流与收益", title: "客流结构与票务压力", desc: "关注通勤与文旅结构变化，以及运营补贴与票务收入平衡议题。" },
         { num: "04", tag: "业绩披露", title: "透明披露与财务韧性", desc: "汇总上市主体业绩报告与经营指标，观察非票务业务对利润的支撑。" },
-        { num: "05", tag: "非票务经营", title: "广告、商业与 TOD 协同", desc: "衔接「经营观察」与「车站商业观察」，跟踪资源变现与生态拓展。" },
+        { num: "05", tag: "非票务", title: "广告、商业与资源经营", desc: "衔接「广告与媒体经营」与「车站商业观察」，跟踪非票务业务与资源经营的实际动作。" },
         { num: "06", tag: "政策与技术", title: "治理规范与数智化转型", desc: "监测行业标准、环保低碳、AI 运维及跨区域数字化合作进展。" },
       ],
       dualPanels: {
@@ -740,13 +665,13 @@ function buildMethodologyFramework(slug: AnnualSlug): {
         leftItems: [
           "新增供给：规划、批复、建设、开通与验收分别记录，不以规划代替投运。",
           "存量运营：运力、客流、安全、服务与设施更新按具体场景呈现。",
-          "非票务经营：广告、站内商业、TOD 与出行服务按项目和指标口径拆分。",
+          "非票务业务与资源经营：广告、站内商业、出行服务与物业资源分别按其口径与指标拆分。",
         ],
         rightTitle: "跨区域对照口径",
         rightItems: [
-          "中国内地：多城项目并列呈现，不按报道量推断城市或运营商实力。",
+          "中国内地：多城事件并列呈现，不按报道量推断城市或运营商实力。",
           "中国香港：港铁及香港本地材料独立归类，内地合资线仍计入中国内地。",
-          "海外市场：日本、亚太、欧美按各自项目背景、财年和披露制度阅读。",
+          "海外国家与地区（日本及其他亚太地区、欧洲、美洲、其他国家和地区）按各自背景、财年和披露制度阅读。",
         ],
         principleTitle: "第三方观察原则：先对齐口径，再讨论趋势。",
         principleBody: "不同国家和地区的统计制度、语种信源与披露习惯存在客观差异；本平台坚持保留原发链接与证据等级，不做主观排行榜。",
@@ -756,11 +681,11 @@ function buildMethodologyFramework(slug: AnnualSlug): {
         { label: "规划与批复", sub: "线网增量与政策立项" },
         { label: "建设与开通", sub: "工程节点与新线投运" },
         { label: "客流与安全运营", sub: "运力调度与服务底座" },
-        { label: "商业与广告变现", sub: "非票务增长核心曲线", core: true },
+        { label: "广告与商业经营", sub: "非票务业务核心观察面", core: true },
         { label: "财报披露与更新", sub: "经营验证与存量焕新" },
       ],
     },
-    thirdPartyStatement: "MetroHot 为独立第三方城轨行业信息聚合与观察平台，非任何轨道交通运营单位、协会或监管机构网站。所有结构总结与综述均源自公开可访问资讯，仅供行业交流与研究参考。",
+    thirdPartyStatement: ANNUAL_THIRD_PARTY_STATEMENT,
 
   };
 }
@@ -795,21 +720,21 @@ function buildCrossMarketBenchmark(slug: AnnualSlug, events: AnnualProjectEvent[
     sampleItem: event.representativeItem,
   }));
   const titleBySlug: Record<AnnualSlug, string> = {
-    overview: "具名主体与区域项目路径",
-    business: "从公开项目，看媒体经营主体路径",
-    commercial: "从公开项目，看车站商业运营路径",
+    overview: "具名主体与区域事件路径",
+    business: "从公开事件，看媒体经营主体路径",
+    commercial: "从公开事件，看车站商业运营路径",
   };
   return {
     sectionTitle: titleBySlug[slug],
-    sectionDesc: "以具名主体和真实项目为对照单位，呈现其业务议题、项目阶段与公开表达；不以报道量或区域占比推导经营优劣。",
+    sectionDesc: "以具名主体和真实事件为对照单位，呈现其业务议题、事件阶段与公开表达；不以报道量或区域占比推导经营优劣。",
     cards,
-    learnTitle: "项目事实与报道阶段",
+    learnTitle: "事件事实与报道阶段",
     learnItems: chosen.slice(0, 3).map((event) => `${event.subject}：《${event.title}》；公开材料记录的阶段为${event.reportedStages.map((stage) => ANNUAL_PROJECT_STAGE_LABELS[stage]).join("、")}。`),
     boundaryTitle: "路径对标的阅读边界",
     boundaryItems: [
-      "各主体的项目周期、合同关系、披露义务与原始材料不同，路径并列不等于模式排名。",
+      "各主体的经营周期、合同关系、披露义务与原始材料不同，路径并列不等于模式排名。",
       "企业自述的曝光、客流、销售或受众指标按原口径保留，不视为独立审计结论。",
-      "不同自然年、财年和项目执行期不混写；案例中的金额与效果数字只用于对应项目。",
+      "不同自然年、财年和事件执行期不混写；案例中的金额与效果数字只用于对应事件。",
     ],
   };
 }
@@ -831,7 +756,7 @@ function buildDataDrivenNarrative(args: {
   const events = new Map(industry.events.map((event) => [event.id, event]));
   const statusText = finalized ? "全年已定格" : `截至 ${asOfDate}`;
   const thesisBySlug: Record<AnnualSlug, string> = {
-    overview: "从线网、运营与非票务经营事件，回看行业一年的实际进展。",
+    overview: "从线网开通与票价调整、广告媒体经营和车站商业动作，回看行业一年的公开事实。",
     business: "从经营权、媒体产品、受众数据与公共空间治理，回看地铁广告经营。",
     commercial: "从站内零售、便民服务、文创内容与商铺空间运营，回看车站商业。",
   };
@@ -855,7 +780,7 @@ function buildDataDrivenNarrative(args: {
   const featured = industry.featuredEventIds.flatMap((id) => events.get(id) ?? []);
   const themeNames = industry.themes.slice(0, 4).map((theme) => theme.title).join("、");
   const leadNames = featured.slice(0, 2).map((event) => `${event.subject}的《${event.title}》`).join("、");
-  const executiveSummary = `${year} 年（${statusText}）的公开行业事件涉及${themeNames || "行业经营与公共动态"}。${leadNames ? `${leadNames}等具名项目构成年度代表案例。` : ""}报告按项目事件链、报道阶段与原始出处组织材料，不以平台收录量替代行业事实。`;
+  const executiveSummary = `${year} 年（${statusText}）的公开行业事件涉及${themeNames || "行业经营与公共动态"}。${leadNames ? `${leadNames}等具名事件构成本次观察的主要案例。` : ""}报告按事件链、报道阶段与原始出处组织材料，不以平台收录量替代行业事实。`;
 
   const comparison = (title: string, regionKeys: MacroRegionKey[]) => {
     const cases = industry.events.filter((event) => regionKeys.includes(event.macroRegion)).slice(0, 4);
@@ -863,16 +788,16 @@ function buildDataDrivenNarrative(args: {
     const coveredRegions = [...new Set(cases.map((event) => event.macroRegion))];
     return {
       title,
-      summary: cases.map((event) => `${event.subject}：《${event.title}》`).join("；") + "。各项目按自身阶段与披露口径并列呈现。",
+      summary: cases.map((event) => `${event.subject}：《${event.title}》`).join("；") + "。各事件按自身阶段与披露口径并列呈现。",
       focusRegions: coveredRegions,
     };
   };
   const regionalComparisons = (region === "all" ? [
-    comparison("中国内地与港澳台项目对照", ["mainland", "hk", "tw_mo"]),
-    comparison("日本亚太与欧美项目对照", ["jp_apac", "eu_na"]),
+    comparison("中国内地与中国港澳台地区事件对照", ["mainland", "hk", "tw_mo"]),
+    comparison("日本及其他亚太地区与欧美国家和地区事件对照", ["jp_apac", "eu_na"]),
     comparison("不同经营主体的公开路径", ["mainland", "hk", "jp_apac", "eu_na"]),
   ] : [
-    comparison(`${annualRegionFilterLabel(region)}项目观察`, ["mainland", "hk", "tw_mo", "jp_apac", "eu_na"]),
+    comparison(`${annualRegionFilterLabel(region)}事件观察`, ["mainland", "hk", "tw_mo", "jp_apac", "eu_na"]),
   ]).filter((item): item is AnnualNarrative["regionalComparisons"][number] => item !== null);
 
   return {
@@ -885,10 +810,11 @@ function buildDataDrivenNarrative(args: {
     regionalComparisons,
     observedSignals: featured.map((event) => `${event.subject}：《${event.title}》。${event.fact}`),
     boundaries: [
-      "报告以行业事件和项目材料为主语，公开资讯数量只用于说明样本范围，不代表行业规模或市场热度。",
-      "意向、招标、候选、中标、签约、上线、验收与中止分别记录；同一项目不同工作包不自动合并状态。",
+      "报告以行业事件和公开材料为主语，公开资讯数量只用于说明样本范围，不代表行业规模或市场热度。",
+      "意向、招商、成交、签约、上刊/开业与中止分别记录；同一事件不同工作包不自动合并状态，常规招标与比选程序不计入分析样本。",
       "客流、刊例价、合同额、确认收入、实际回款与利润属于不同口径，不相互换算。",
-      "城市由主体标签、标题或来源明确识别；全国、跨城与无法确认的项目保留在城市组合或区域层。",
+      "城市由主体标签、标题或来源明确识别；全国、跨城与无法确认城市的事件保留在城市组合或区域层。",
+      ANNUAL_SAMPLE_COVERAGE_NOTE,
       "区域对照不作城市或运营商排名，方法框架用于组织事实，不代表任何主体的实际组织架构。",
     ],
   };
@@ -920,23 +846,22 @@ const YEAR_CORPUS_CACHE = cachedByKey<number, CorpusRow[]>(
       const parts = beijingParts(publishedAt);
       const beijingMonth = parts.month;
       const beijingQuarter = Math.floor((beijingMonth - 1) / 3) + 1;
-      const orig = row.original_title ?? "";
-      const summary = row.summary ?? "";
-      const inBusiness = row.category === "metro-advertising"
-        || (row.category !== "station-retail"
-          && row.category !== "tod-development"
-          && (tags.includes("地铁广告") || BUSINESS_TITLE_RE.test(row.title) || BUSINESS_TITLE_RE.test(orig)));
-      const inCommercial = row.category === "station-retail"
-        && !TOD_PROJECT_RE.test([row.title, orig, summary].filter(Boolean).join(" "));
+      const cardShape = { title: row.title, originalTitle: row.original_title, summary: row.summary, category: row.category, tags };
+      const inBusiness = annualItemBelongsToTrack("business", cardShape);
+      const inCommercial = annualItemBelongsToTrack("commercial", cardShape);
       const cleanTags = tags
         .map((tag) => cleanDisplayTag(tag))
         .filter((tag): tag is string => tag !== null);
+      const eventKey = classifyAnnualEventRegion({
+        sourceId: row.source_id, title: row.title, originalTitle: row.original_title, tags,
+      });
       return {
         ...row,
         published_at: publishedAt,
         tags,
-        macroRegion: classifyMacroRegion(row.source_id),
-        isOverseas: OVERSEAS_RE.test(row.source_id),
+        eventRegion: eventKey,
+        macroRegion: eventRegionToMacroRegion(eventKey),
+        isOverseas: eventRegionToMacroRegion(eventKey) === "eu_na" || eventRegionToMacroRegion(eventKey) === "jp_apac",
         beijingMonth,
         beijingQuarter,
         publishedMs: publishedAt.getTime(),
@@ -1099,7 +1024,8 @@ export async function computeAnnualDetail(
     readSavedNarratives(year),
   ]);
 
-  const regionRowsAll = region === "all" ? corpus : corpus.filter((row) => matchesAnnualRegionFilter(row, region));
+  const cleanCorpus = corpus.filter((row) => !isRoutineAnnualProcurement(row.title));
+  const regionRowsAll = region === "all" ? cleanCorpus : cleanCorpus.filter((row) => matchesAnnualRegionFilter(row, region));
   const scoped = slug === "overview" ? regionRowsAll : regionRowsAll.filter((row) => matchesTrack(row, slug));
   const scopedIds = scoped.map((row) => row.id);
 
@@ -1405,7 +1331,7 @@ export async function computeAnnualDetail(
     dimensions = [
       {
         groupTitle: "行业板块结构",
-        groupDesc: "按 MetroHot 统一行业分类统计，并拆分国内（含港澳台）与海外关注结构对比。",
+        groupDesc: "按 MetroHot 统一行业分类统计，并拆分中国内地及港澳台地区与海外国家和地区结构对比。",
         items,
       },
     ];
@@ -1419,8 +1345,8 @@ export async function computeAnnualDetail(
         totalArticles,
       ),
       computeRuleDimensions(
-        "项目阶段分布",
-        "严格区分招商/招标、候选/中标、上线/执行与业绩规范，避免误判市场热度。",
+        "事件阶段分布",
+        "仅对已入选事件区分招商合作、成交签约、上线上刊与业绩披露，常规招标与比选程序已剔除。",
         COMPILED_BUSINESS_STAGE_RULES,
         scoped,
         totalArticles,
@@ -1436,8 +1362,8 @@ export async function computeAnnualDetail(
         totalArticles,
       ),
       computeRuleDimensions(
-        "项目阶段分布",
-        "区分招租招商、签约中标、开业上线与规划业绩披露。",
+        "事件阶段分布",
+        "区分招租招商、签约入驻、开业上线与经营披露。",
         COMPILED_COMMERCIAL_STAGE_RULES,
         scoped,
         totalArticles,
@@ -1529,7 +1455,9 @@ export async function computeAnnualDetail(
   });
 
   const savedRow = savedNarratives.find((r) => r.slug === slug && r.region === region);
-  const savedNarrative = parseSavedNarrative(savedRow);
+  const parsedNarrative = parseSavedNarrative(savedRow);
+  // 样本量不足 AI 门槛或样本已被口径过滤缩水时，不展示旧 AI 存稿，改走诚实的数据驱动整理
+  const savedNarrative = parsedNarrative && totalArticles >= ANNUAL_AI_MIN_ARTICLES ? parsedNarrative : null;
   const narrative = savedNarrative ?? buildDataDrivenNarrative({
     year,
     slug,
