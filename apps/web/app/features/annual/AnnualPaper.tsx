@@ -4,7 +4,6 @@ import {
   ANNUAL_SAMPLE_COVERAGE_NOTE,
   ANNUAL_REGION_SCOPE_NOTE,
   ANNUAL_THIRD_PARTY_SHORT,
-  ANNUAL_TRACK_LIST,
   ANNUAL_TRACKS,
   annualRegionFilterLabel,
   type AnnualAreaFilter,
@@ -184,43 +183,6 @@ export function AnnualPaper({ data }: { data: AnnualDetailResponse }) {
           </div>
         </div>
 
-        <nav aria-label="本系列三篇专题" className="mb-4 rounded-sheet border border-line bg-surface p-3">
-          <div className="flex items-center justify-between px-1 pb-2">
-            <span className="text-ui-caption font-medium text-ink-3">本系列 3 篇专题（可并列阅读）</span>
-            <span className="text-ui-caption-sm text-ink-4">非前后翻页</span>
-          </div>
-          <div className="grid gap-2.5 @[720px]:grid-cols-3">
-            {ANNUAL_TRACK_LIST.map((track) => {
-              const current = track.slug === data.slug;
-              const title = track.nameForYear(data.year);
-              const to = annualDetailPath(data.year, track.slug, data.region);
-              if (current) {
-                return (
-                  <div key={track.slug} aria-current="page" className="flex flex-col justify-between rounded-card border-2 border-accent bg-accent-soft/60 p-3.5">
-                    <div>
-                      <span className="inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-ui-caption-sm font-medium text-accent-contrast">当前阅读</span>
-                      <p className="mt-2 text-ui-body font-semibold text-ink">{title}</p>
-                    </div>
-                    <p className="mt-1.5 line-clamp-2 text-ui-caption leading-[1.6] text-ink-3">{track.shortName}</p>
-                  </div>
-                );
-              }
-              return (
-                <IntentLink
-                  key={track.slug}
-                  to={to}
-                  className="group flex flex-col justify-between rounded-card border border-line bg-bg p-3.5 transition-colors hover:border-accent hover:bg-accent-soft/30"
-                >
-                  <div>
-                    <span className="text-ui-caption-sm font-medium text-ink-4">并列专题</span>
-                    <p className="mt-1.5 text-ui-body font-semibold text-ink transition-colors group-hover:text-accent">{title}</p>
-                  </div>
-                  <span className="mt-2 inline-flex items-center gap-1 text-ui-caption font-medium text-accent">进入专题 <IconArrowRight size={13} /></span>
-                </IntentLink>
-              );
-            })}
-          </div>
-        </nav>
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-line py-2.5">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
